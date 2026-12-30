@@ -687,6 +687,57 @@
     $('#logReload').addEventListener('click', () => { loadLogs(); toast('已刷新'); });
   }
 
+  /* ---------- 背景音乐设置 ---------- */
+  function fillMusic(m) {
+    m = m || {};
+    if ($('#m_title')) $('#m_title').value = m.title || '';
+    if ($('#m_vol')) $('#m_vol').value = (m.vol === undefined ? 40 : m.vol);
+    if ($('#m_on')) $('#m_on').value = (m.on === false ? '0' : '1');
+    if ($('#m_file')) {
+      $('#m_file').textContent = m.f
+        ? ('当前音频：' + m.f + (m.size ? ' · ' + (m.size / 1048576).toFixed(2) + ' MB' : ''))
+        : '还没有音频文件（前台不会出现播放胶囊）';
+    }
+  }
+  function musicPayload() {
+    return {
+      title: ($('#m_title').value || '').trim(),
+      vol: Number($('#m_vol').value) || 0,
+      on: $('#m_on').value === '1'
+    };
+  }
+  if ($('#mSave')) {
+    $('#mSave').addEventListener('click', async () => {
+      try {
+        const d = await api('/api/admin/music/save', musicPayload());
+        fillMusic(d.music); state('已保存 ✓', 'ok'); toast('音乐设置已保存');
+      } catch (err) { toast(err.message, true); }
+    });
+    $('#m_upload').addEventListener('click', () => $('#mInp').click());
+    $('#mInp').addEventListener('change', async () => {
+      const f = $('#mInp').files[0]; if (!f) return;
+      if (f.size > 30 * 1048576) { toast('单曲上限 30 MB', true); $('#mInp').value = ''; return; }
+      state('上传中…', '');
+      try {
+        const r = await fetch('/api/admin/music/upload', { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'application/octet-stream' } });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.msg || '上传失败');
+        await api('/api/admin/music/save', Object.assign(musicPayload(), { title: musicPayload().title || f.name.replace(/\.[^.]+$/, '') }));
+        const d2 = await api('/api/admin/all');
+        fillMusic(d2.site && d2.site.music);
+        state('已保存 ✓', 'ok'); toast('已加上「' + f.name + '」');
+      } catch (err) { state('上传失败', 'err'); toast(err.message, true); }
+      $('#mInp').value = '';
+    });
+    $('#m_del').addEventListener('click', async () => {
+      if (!confirm('删除背景音乐文件？前台将不再出现播放胶囊。')) return;
+      try {
+        const d = await api('/api/admin/music/del', {});
+        fillMusic(d.music); toast('已删除');
+      } catch (err) { toast(err.message, true); }
+    });
+  }
+
   /* ---------- 面板切换 ---------- */
   const titles = { site: ['基本信息', '改完点保存就生效'], projects: ['项目', '新增并命名项目，前台导航里会自动出现二级菜单'], photos: ['相册', '拖拽或粘贴上传照片/视频，排序即前台顺序'], notes: ['手记', '点开就能直接改，失焦自动保存'], logs: ['打开记录', '谁、什么时候、从哪里打开和改了什么'] };
   $$('.side-nav button').forEach(b => b.addEventListener('click', () => {
@@ -791,7 +842,7 @@
   async function load() {
     const d = await api('/api/admin/all');
     site = d.site; photos = d.photos; notes = d.notes; projects = d.projects || []; cats = d.cats || [];
-    fillSite(site); renderCats(); renderPhotos(); renderProjects(); renderNotes();
+    fillSite(site); fillMusic(site && site.music); renderCats(); renderPhotos(); renderProjects(); renderNotes();
     await cosStatus();
   }
 

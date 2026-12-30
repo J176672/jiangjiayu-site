@@ -76,6 +76,24 @@
         <label class="fl"><span>页脚一句话</span><input id="f_footer" maxlength="60"></label>
       </div>
       <div class="panel-act"><button class="btn-main" id="saveSite">保存基本信息</button></div>
+
+      <div class="bgm-set">
+        <div class="bgm-head"><b>背景音乐</b><span>打开网站自动播放；前台右下角有胶囊，点 × 关掉后这台设备下次不再自动放，点胶囊可再打开</span></div>
+        <div class="form-grid">
+          <label class="fl"><span>曲名（显示在胶囊上）</span><input id="m_title" maxlength="40" placeholder="知足"></label>
+          <label class="fl"><span>音量 0-100</span><input id="m_vol" type="number" min="0" max="100" value="40"></label>
+          <label class="fl"><span>打开网站时</span>
+            <select id="m_on"><option value="1">自动播放</option><option value="0">不自动播（手动点才放）</option></select>
+          </label>
+        </div>
+        <div class="bgm-file">
+          <span id="m_file">还没有音频文件</span>
+          <button class="btn-ghost" id="m_upload">选歌上传</button>
+          <button class="btn-ghost" id="m_del">删除音频</button>
+          <input type="file" id="mInp" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden>
+        </div>
+        <div class="panel-act"><button class="btn-main" id="mSave">保存音乐设置</button></div>
+      </div>
     </section>
 
     <!-- 项目 -->

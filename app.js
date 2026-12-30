@@ -650,12 +650,123 @@
   const yr = $('#yr'); if (yr) yr.textContent = new Date().getFullYear();
 
   /* =========================================================
+     四、背景音乐：打开就自动放，随时能关
+     ========================================================= */
+  function initBgm(m) {
+    if (!m || !m.f) return;
+    /* 相对路径：本机 /media/xxx 与公网 media/xxx 都能取到同一个文件 */
+    const src = /^https?:\/\//.test(m.f) ? m.f : ('media/' + m.f);
+    const vol = Math.max(0, Math.min(100, Number(m.vol) || 40)) / 100;
+    let off = false;
+    try { off = localStorage.getItem('bgm_off') === '1'; } catch (e) { }
+
+    const audio = new Audio();
+    audio.src = src;
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = 0;
+    audio.style.display = 'none';
+    document.body.appendChild(audio);
+
+    const box = document.createElement('div');
+    box.className = 'bgm' + (off ? ' wait' : '');
+    box.innerHTML = '<button class="bgm-main" type="button">'
+      + '<i class="bgm-i" aria-hidden="true"><span></span><span></span><span></span></i>'
+      + '<span class="bgm-t">' + esc(m.title || '背景音乐') + '</span>'
+      + '<span class="bgm-note" aria-live="polite"></span>'
+      + '</button><button class="bgm-x" type="button" title="关掉音乐" aria-label="关掉音乐">×</button>';
+    document.body.appendChild(box);
+
+    const main = box.querySelector('.bgm-main');
+    let playing = false, fadeTimer = 0;
+
+    function fadeTo(target, ms) {
+      clearInterval(fadeTimer);
+      const from = audio.volume, steps = Math.max(1, Math.round(ms / 40));
+      let i = 0;
+      fadeTimer = setInterval(() => {
+        i++;
+        audio.volume = Math.max(0, Math.min(1, from + (target - from) * (i / steps)));
+        if (i >= steps) clearInterval(fadeTimer);
+      }, 40);
+    }
+    function paint() {
+      box.classList.toggle('on', playing);
+      main.title = playing ? '暂停' : '播放';
+    }
+    function play() {
+      audio.play().then(() => {
+        playing = true; paint();
+        if (audio.muted) {
+          /* 浏览器只允许静音自动播放：先放着，等用户碰一下页面就有声 */
+          box.classList.add('muted');
+        } else {
+          box.classList.remove('wait');
+          fadeTo(vol, 2400);
+        }
+      }).catch(() => {
+        if (!audio.muted) {
+          /* 有声自动播放被拦 → 退一步先静音播，保证"打开就在放" */
+          audio.muted = true;
+          play();
+        } else {
+          box.classList.add('wait');
+          paint();
+        }
+      });
+    }
+    function pause() { audio.pause(); playing = false; paint(); }
+
+    /* 用户任何一次交互：把声音放出来（浏览器只认用户手势） */
+    function unlock() {
+      if (!playing || box.classList.contains('off')) return;
+      if (audio.muted) {
+        audio.muted = false;
+        audio.volume = 0;
+        fadeTo(vol, 1400);
+      }
+      box.classList.remove('wait', 'muted');
+    }
+    ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev => {
+      window.addEventListener(ev, unlock, { passive: true });
+    });
+
+    main.addEventListener('click', () => {
+      if (playing) return pause();
+      try { localStorage.removeItem('bgm_off'); } catch (e) { }
+      box.classList.remove('off');
+      /* 用户亲手点＝一次手势，直接把声音放出来 */
+      audio.muted = false;
+      audio.volume = 0;
+      play();
+    });
+    box.querySelector('.bgm-x').addEventListener('click', (e) => {
+      e.stopPropagation();
+      pause();
+      try { localStorage.setItem('bgm_off', '1'); } catch (e2) { }
+      box.classList.add('off');
+    });
+
+    if (m.on !== false && !off) {
+      play();
+      /* 被拦时：用户第一次碰页面就补一次播放尝试 */
+      ['pointerdown', 'keydown', 'touchstart'].forEach(ev => {
+        document.addEventListener(ev, function once() {
+          if (!playing) play();
+          document.removeEventListener(ev, once);
+        }, { passive: true });
+      });
+    }
+  }
+
+  /* =========================================================
      五、加载数据
      ========================================================= */
   fetch('site.json')
     .then(r => r.json())
     .then((d) => {
       fillSite(d.site || {});
+      initBgm((d.site && d.site.music) || null);
       renderGallery(d.photos || [], d.cats || []);
       renderProjects(d.projects || []);
       renderNotes(d.notes || []);
