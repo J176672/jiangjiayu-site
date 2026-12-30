@@ -663,10 +663,8 @@
 
     const tEl = document.getElementById('entryT');
     const sEl = document.getElementById('entryS');
-    const hEl = document.getElementById('entryH');
     if (tEl && site.name) tEl.textContent = site.name;
     if (sEl) sEl.textContent = site.tagline || (site.location ? site.location + ' · 海边' : '几张照片，一些零碎的想法');
-    if (hEl) hEl.textContent = (m && m.f) ? '点「进入」后自动播放背景音乐' : '点「进入」开始';
 
     box.hidden = false;
     document.body.classList.add('entry-on');
