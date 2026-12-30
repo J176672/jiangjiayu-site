@@ -1,5 +1,7 @@
 /* Cloudflare Pages Functions 共用工具：读写 GitHub 上的 site.json / photos，登录态用签名 cookie */
 
+import { signURL, cosReady } from './_cos.js';
+
 export const OWNER = 'J176672';
 export const REPO = 'jiangjiayu-site';
 export const BRANCH = 'main';
@@ -209,7 +211,24 @@ export async function writeSite(env, sha, data, message) {
     projects: data.projects || [], cats: data.cats || [],
     logs: Array.isArray(data.logs) ? data.logs.slice(0, LOG_MAX) : []
   });
-  return await putFile(env, 'site.json', b64encodeText(body), message || 'admin: 更新内容', sha);
+  const r = await putFile(env, 'site.json', b64encodeText(body), message || 'admin: 更新内容', sha);
+  /* 顺手把相册写到 COS 的 live.json：前台不等重新构建，刷新就能看到刚传的照片 */
+  try { await writeLive(env, data); } catch (e) { }
+  return r;
+}
+
+/* 相册实时数据：写到 COS 公开区的 site/live.json，云函数 /api/live 读它 */
+export async function writeLive(env, data) {
+  if (!cosReady(env)) return false;
+  const body = JSON.stringify({
+    ts: Date.now(),
+    photos: data.photos || [],
+    cats: data.cats || []
+  });
+  const ct = 'application/json; charset=utf-8';
+  const u = await signURL(env, 'PUT', 'site/live.json', {}, { 'content-type': ct }, 600);
+  const r = await fetch(u, { method: 'PUT', headers: { 'Content-Type': ct }, body: body });
+  return r.ok;
 }
 
 export function stamp() {

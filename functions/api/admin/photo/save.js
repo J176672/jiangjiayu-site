@@ -26,6 +26,26 @@ export async function onRequestPost(context) {
           + (privChanged ? '（' + (it.priv ? '改为私密' : '改回公开') + '）' : '')
           + (changed.indexOf('cat') >= 0 ? '（分类 → ' + (it.cat || '未分类') + '）' : '')));
       }
+    } else if (Array.isArray(b.items) && b.items.length) {
+      /* 一次传多张：一批只提交一次，公网也只重建一次 */
+      const made = [];
+      b.items.slice().reverse().forEach(function (x) {
+        if (!x || !x.f) return;
+        const np = {
+          id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+          f: x.f, w: x.w || 1000, h: x.h || 1250,
+          type: x.type === 'video' ? 'video' : 'image',
+          title: String(x.title || '').slice(0, 80), date: String(x.date || '').slice(0, 40),
+          note: String(x.note || '').slice(0, 200), cat: String(x.cat || '').slice(0, 40)
+        };
+        data.photos.unshift(np);
+        made.push(np);
+      });
+      if (!made.length) return json({ ok: false, msg: '没有可保存的内容' }, 400);
+      pushLog(data, makeLog(context, made.length > 1 ? '批量新增内容' : (made[0].type === 'video' ? '新增视频' : '新增照片'),
+        made.length > 1
+          ? ('一次传了 ' + made.length + ' 个，第一张「' + cut(made[0].title) + '」')
+          : ('「' + cut(made[0].title) + '」' + (made[0].cat ? '分类 ' + made[0].cat : '未分类'))));
     } else {
       if (!b.f) return json({ ok: false, msg: '缺少文件名' }, 400);
       const np = {

@@ -314,6 +314,27 @@
     return 'mp4';
   }
 
+  function imgExt(name, type) {
+    const m = /\.([A-Za-z0-9]{2,5})$/.exec(String(name || ''));
+    const e = (m ? m[1] : '').toLowerCase();
+    if (e === 'png' || e === 'webp') return e;
+    if (e === 'jpg' || e === 'jpeg') return 'jpg';
+    if (/png/.test(String(type))) return 'png';
+    if (/webp/.test(String(type))) return 'webp';
+    return 'jpg';
+  }
+
+  /* 照片也走 COS 直传：一次 PUT 到广州，不再绕后台中转，传完马上能看 */
+  async function cosPutImage(file, onProg) {
+    const total = file.size;
+    const ext = imgExt(file.name, file.type);
+    const type = file.type || 'image/jpeg';
+    const key = 'photos/i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+    const d = await api('/api/admin/cos?op=put-sign', { key: key, size: total, type: type });
+    await putChunk(d.url, file, { 'Content-Type': d.contentType || type }, (n) => { if (onProg) onProg(n / total); });
+    return { f: d.publicUrl, key: key };
+  }
+
   async function cosUpload(file, onProg) {
     const total = file.size;
     const ext = cosExt(file.name, file.type);
@@ -373,9 +394,13 @@
   }
 
   function upOne(file, w, h, onProg, kind) {
-    if (kind === 'video' && COS.enabled) {
-      return cosUpload(file, onProg).then((r) => ({
-        ok: true, f: r.f, type: 'video', w: w || 1000, h: h || 560, kb: Math.round(file.size / 1024), remote: true
+    const isV = kind === 'video';
+    if (COS.enabled) {
+      const p = isV ? cosUpload(file, onProg) : cosPutImage(file, onProg);
+      return p.then((r) => ({
+        ok: true, f: r.f, type: isV ? 'video' : 'image',
+        w: w || (isV ? 1000 : 1000), h: h || (isV ? 560 : 1250),
+        kb: Math.round(file.size / 1024), remote: true
       }));
     }
     return new Promise((ok, no) => {
@@ -423,10 +448,14 @@
     if (!list.length) { toast('只支持图片或视频', true); return; }
     const bar = $('#bar'), fill = $('#bar i'), lab = $('#bar em');
     bar.hidden = false;
+    const today = new Date();
+    const date = today.getFullYear() + '.' + String(today.getMonth() + 1).padStart(2, '0') + '.' + String(today.getDate()).padStart(2, '0');
+    const items = [];
     let done = 0, okN = 0;
     for (const f of list) {
       const isV = /^video\//.test(f.type);
       if (isV && !COS.enabled && f.size > MAXV) { toast(f.name + '：视频超过 20MB，先压缩一下再传', true); done++; continue; }
+      const tag = '上传 ' + (done + 1) + '/' + list.length + ' · ' + f.name;
       try {
         let up = f, w = 0, h = 0, kind = 'image';
         if (isV) {
@@ -434,24 +463,30 @@
         } else {
           const s = await shrink(f); up = s.file; w = s.w; h = s.h;
         }
+        lab.textContent = tag + ' · 0%';
+        fill.style.width = Math.round((done / list.length) * 100) + '%';
         const d = await upOne(up, w, h, (p) => {
           fill.style.width = Math.round(((done + p) / list.length) * 100) + '%';
-          lab.textContent = `上传中 ${done + 1}/${list.length} · ${f.name}`;
+          lab.textContent = tag + ' · ' + Math.round(p * 100) + '%';
         }, kind);
-        const today = new Date();
-        const date = today.getFullYear() + '.' + String(today.getMonth() + 1).padStart(2, '0') + '.' + String(today.getDate()).padStart(2, '0');
-        const r = await api('/api/admin/photo/save', {
+        items.push({
           f: d.f, w: d.w || w, h: d.h || h, type: kind,
-          title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: '',
-          cat: upCat()
+          title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: '', cat: upCat()
         });
-        photos = r.photos; okN++;
+        fill.style.width = Math.round(((done + 1) / list.length) * 100) + '%';
       } catch (e) { toast(f.name + '：' + e.message, true); }
       done++;
     }
+    /* 一批只提交一次：少一轮往返，也少一次公网重建 */
+    if (items.length) {
+      lab.textContent = '保存中 · ' + items.length + ' 个';
+      try {
+        const r = await api('/api/admin/photo/save', { items });
+        photos = r.photos; okN = items.length; renderPhotos(); renderCats();
+      } catch (e) { toast('保存失败：' + e.message, true); }
+    }
     fill.style.width = '100%';
-    lab.textContent = `完成 ${okN} 个`;
-    renderPhotos(); renderCats();
+    lab.textContent = items.length ? ('完成 ' + items.length + ' 个') : '没传成功';
     setTimeout(() => { bar.hidden = true; fill.style.width = '0'; }, 1400);
   }
 

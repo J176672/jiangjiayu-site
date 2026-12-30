@@ -1335,6 +1335,25 @@
       });
   }
 
+  /* 后台刚存下的照片不必等公网重新构建：
+     多拉一次 /api/live（云函数读 COS 上的 live.json），有变化就重排相册 */
+  let liveKey = '', lastLiveAt = 0;
+  function pullLive() {
+    lastLiveAt = Date.now();
+    return fetch('/api/live?t=' + lastLiveAt, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.ok || !Array.isArray(d.photos) || !d.photos.length) return;
+        const key = JSON.stringify(d.photos.map(function (p) {
+          return [p.id, p.f, p.title, p.date, p.note, p.cat, p.priv ? 1 : 0, p.w, p.h];
+        }));
+        if (key === liveKey) return;
+        liveKey = key;
+        renderGallery(d.photos, Array.isArray(d.cats) ? d.cats : cats);
+      })
+      .catch(function () { });
+  }
+
   readData()
     .then((d) => {
       if (!d) throw new Error('没有拿到内容');
@@ -1347,6 +1366,10 @@
       observeRv();
       const ld = $('#loading');
       if (ld) { ld.classList.add('out'); setTimeout(() => ld.remove(), 900); }
+      pullLive();
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && Date.now() - lastLiveAt > 15000) pullLive();
+      });
     })
     .catch((err) => {
       console.error(err);

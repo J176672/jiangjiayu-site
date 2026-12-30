@@ -101,7 +101,7 @@ function pubURL(env, key) {
 
 function safeKey(k) {
   const s = String(k || '');
-  if (!/^videos\/[A-Za-z0-9._-]{1,120}$/.test(s)) return '';
+  if (!/^(videos|photos)\/[A-Za-z0-9._-]{1,120}$/.test(s)) return '';
   return s;
 }
 

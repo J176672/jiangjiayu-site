@@ -1,5 +1,6 @@
 /* 云端：把照片搬进 COS 私有区 priv/（原图从站内取，绝不经过明文外链） */
-import { json, authed, readSite, writeSite, makeLog, pushLog } from '../../../_lib.js';
+import { json, authed, readSite, writeSite, makeLog, pushLog, delFile } from '../../../_lib.js';
+import { cosDeleteByURL } from '../../cos.js';
 
 const enc = new TextEncoder();
 const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -69,6 +70,8 @@ export async function onRequestPost(context) {
       const hdrs = { 'x-cos-copy-source': host + '/' + srcKey, 'x-cos-acl': 'private' };
       const r = await fetch(await signURL(env, 'PUT', dstKey, hdrs), { method: 'PUT', headers: hdrs });
       if (!r.ok) return json({ ok: false, msg: '复制到私有区失败：HTTP ' + r.status }, 502);
+      /* 复制成功就把公开区那份删掉，否则原地址还能匿名看 */
+      try { await cosDeleteByURL(env, f); } catch (e) { }
     } else {
       const origin = new URL(context.request.url).origin;
       const name = f.split('/').pop();
@@ -86,6 +89,8 @@ export async function onRequestPost(context) {
         body: buf
       });
       if (!r.ok) return json({ ok: false, msg: '上传私有区失败：HTTP ' + r.status }, 502);
+      /* 站内那份公开副本也删掉，别留在仓库里被匿名访问 */
+      try { await delFile(env, dir.slice(1) + '/' + name); } catch (e) { }
     }
 
     if (dstKey) it.f = base + '/' + dstKey;
