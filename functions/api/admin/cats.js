@@ -1,4 +1,4 @@
-import { json, authed, readSite, writeSite, normCats, makeLog, pushLog } from '../../../_lib.js';
+import { json, authed, readSite, writeSite, normCats, makeLog, pushLog } from '../../_lib.js';
 
 /* 相册分类：整份列表为准（后台增删改都调这里）。
    - 带 rename:{from,to} 时先把挂旧名的照片挪到新名，再清孤儿，改名不会把照片打回未分类
