@@ -1,0 +1,542 @@
+/* 个人主页 · 前端 */
+(function () {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.prototype.slice.call((r || document).querySelectorAll(s));
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* =========================================================
+     一、首屏夜空 / 海面
+     ========================================================= */
+  const cvs = $('#sky');
+  const ctx = cvs.getContext('2d');
+  let W = 0, H = 0, DPR = 1, hz = 0, mX = 0, mY = 0, mR = 0;
+  let stars = [], gSky = null, gSea = null;
+  let tx = 0, ty = 0, cx = 0, cy = 0, t0 = performance.now();
+  let meteor = null, nextMeteor = 4 + Math.random() * 6;
+
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  function resize() {
+    const r = cvs.getBoundingClientRect();
+    W = Math.max(1, r.width); H = Math.max(1, r.height);
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    cvs.width = Math.round(W * DPR); cvs.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const narrow = W < 760;
+    hz = H * (narrow ? 0.56 : 0.585);
+    mX = W * (narrow ? 0.66 : 0.705);
+    mY = H * (narrow ? 0.15 : 0.235);
+    mR = Math.max(16, Math.min(H * (narrow ? 0.040 : 0.050), narrow ? 30 : 46));
+
+    stars = [];
+    const n = Math.round(Math.min(230, (W * H) / 5200));
+    for (let i = 0; i < n; i++) {
+      const y = Math.pow(Math.random(), 1.25) * (hz - 20);
+      stars.push({
+        x: Math.random() * W, y: y,
+        r: rnd(0.35, 1.35), a: rnd(0.14, 0.9),
+        s: rnd(0.4, 1.7), p: Math.random() * 6.28,
+        big: Math.random() > 0.962
+      });
+    }
+
+    gSky = ctx.createLinearGradient(0, 0, 0, hz);
+    gSky.addColorStop(0, '#02060b');
+    gSky.addColorStop(0.45, '#04101d');
+    gSky.addColorStop(0.8, '#0a2237');
+    gSky.addColorStop(1, '#123a56');
+
+    gSea = ctx.createLinearGradient(0, hz, 0, H);
+    gSea.addColorStop(0, '#123a56');
+    gSea.addColorStop(0.05, '#0f3049');
+    gSea.addColorStop(0.30, '#081b2c');
+    gSea.addColorStop(1, '#020609');
+  }
+
+  function drawSky(t) {
+    ctx.fillStyle = gSky;
+    ctx.fillRect(0, 0, W, hz + 1);
+
+    // 月亮周围的大气光晕
+    const halo = ctx.createRadialGradient(mX, mY, mR * 0.4, mX, mY, Math.max(W, H) * 0.55);
+    halo.addColorStop(0, 'rgba(180,212,242,.16)');
+    halo.addColorStop(0.22, 'rgba(120,170,215,.07)');
+    halo.addColorStop(0.6, 'rgba(40,90,140,.025)');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, hz + 1);
+
+    // 星
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      const tw = reduce ? 1 : (0.62 + 0.38 * Math.sin(t * s.s + s.p));
+      const a = s.a * tw;
+      if (s.big) {
+        const g = ctx.createRadialGradient(s.x + cx * 0.4, s.y + cy * 0.4, 0, s.x + cx * 0.4, s.y + cy * 0.4, s.r * 4);
+        g.addColorStop(0, 'rgba(226,241,255,' + a * 0.8 + ')');
+        g.addColorStop(1, 'rgba(226,241,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(s.x + cx * 0.4, s.y + cy * 0.4, s.r * 4, 0, 6.2832); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(226,241,255,' + a + ')';
+      ctx.beginPath();
+      ctx.arc(s.x + cx * 0.55, s.y + cy * 0.55, s.r, 0, 6.2832);
+      ctx.fill();
+    }
+
+    // 海平线附近的薄雾（跨越海平线，避免出现硬边）
+    const hazeH = H * 0.20;
+    const haze = ctx.createLinearGradient(0, hz - hazeH, 0, hz + H * 0.025);
+    haze.addColorStop(0, 'rgba(30,70,105,0)');
+    haze.addColorStop(0.55, 'rgba(78,126,166,.06)');
+    haze.addColorStop(0.9, 'rgba(140,180,215,.12)');
+    haze.addColorStop(1, 'rgba(140,180,215,0)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, hz - hazeH, W, hazeH + H * 0.025);
+
+    // 月光落在海平线上的一线亮（横向柔和，两端收拢到透明）
+    const t0 = Math.max(0.06, Math.min(0.94, mX / W));
+    const eg = ctx.createLinearGradient(0, 0, W, 0);
+    eg.addColorStop(Math.max(0, t0 - 0.46), 'rgba(206,228,248,0)');
+    eg.addColorStop(Math.max(0, t0 - 0.12), 'rgba(206,228,248,.14)');
+    eg.addColorStop(t0, 'rgba(214,234,252,.19)');
+    eg.addColorStop(Math.min(1, t0 + 0.14), 'rgba(206,228,248,.12)');
+    eg.addColorStop(Math.min(1, t0 + 0.46), 'rgba(206,228,248,0)');
+    ctx.fillStyle = eg;
+    ctx.fillRect(0, hz - 3, W, 7);
+
+    // 月亮
+    const mx = mX + cx, my = mY + cy;
+    const glow = ctx.createRadialGradient(mx, my, mR * 0.9, mx, my, mR * 7);
+    glow.addColorStop(0, 'rgba(226,240,255,.30)');
+    glow.addColorStop(0.35, 'rgba(200,225,250,.10)');
+    glow.addColorStop(1, 'rgba(200,225,250,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(mx, my, mR * 7, 0, 6.2832); ctx.fill();
+
+    const disc = ctx.createRadialGradient(mx - mR * 0.28, my - mR * 0.3, mR * 0.1, mx, my, mR);
+    disc.addColorStop(0, '#ffffff');
+    disc.addColorStop(0.78, '#f2f8ff');
+    disc.addColorStop(1, '#d8e6f5');
+    ctx.fillStyle = disc;
+    ctx.beginPath(); ctx.arc(mx, my, mR, 0, 6.2832); ctx.fill();
+
+    // 月面细节：极淡、不规则，避免出现卡通式圆斑
+    ctx.save();
+    ctx.beginPath(); ctx.arc(mx, my, mR * 0.96, 0, 6.2832); ctx.clip();
+    const marks = [
+      [-0.32, 0.20, 0.26, 0.055], [0.26, -0.30, 0.19, 0.045],
+      [0.05, 0.44, 0.15, 0.040], [-0.14, -0.10, 0.12, 0.030],
+      [0.42, 0.16, 0.10, 0.030]
+    ];
+    for (const m of marks) {
+      const g2 = ctx.createRadialGradient(mx + m[0] * mR, my + m[1] * mR, 0, mx + m[0] * mR, my + m[1] * mR, m[2] * mR);
+      g2.addColorStop(0, 'rgba(158,183,208,' + m[3] + ')');
+      g2.addColorStop(1, 'rgba(158,183,208,0)');
+      ctx.fillStyle = g2;
+      ctx.beginPath(); ctx.arc(mx + m[0] * mR, my + m[1] * mR, m[2] * mR, 0, 6.2832); ctx.fill();
+    }
+    // 球面收边
+    const rim = ctx.createRadialGradient(mx, my, mR * 0.55, mx, my, mR);
+    rim.addColorStop(0, 'rgba(110,140,170,0)');
+    rim.addColorStop(1, 'rgba(110,140,170,.16)');
+    ctx.fillStyle = rim;
+    ctx.beginPath(); ctx.arc(mx, my, mR, 0, 6.2832); ctx.fill();
+    ctx.restore();
+
+    // 流星
+    if (meteor) {
+      const m = meteor;
+      const g = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 8, m.y - m.vy * 8);
+      g.addColorStop(0, 'rgba(236,246,255,' + m.a + ')');
+      g.addColorStop(1, 'rgba(236,246,255,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.vx * 8, m.y - m.vy * 8); ctx.stroke();
+    }
+  }
+
+  function drawSea(t) {
+    ctx.fillStyle = gSea;
+    ctx.fillRect(0, hz, W, H - hz);
+
+    // 月光在近岸处的整体提亮
+    const shore = ctx.createLinearGradient(0, hz, 0, H);
+    shore.addColorStop(0, 'rgba(120,170,210,.10)');
+    shore.addColorStop(0.5, 'rgba(40,80,120,.05)');
+    shore.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shore;
+    ctx.fillRect(0, hz, W, H - hz);
+
+    // 月光倒影：柔光斑 + 破碎粼光
+    const depth = H - hz;
+    const mx = mX + cx * 0.8;
+    const narrowS = W < 760;
+    const dim = narrowS ? 0.30 : 1;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, hz, W, depth); ctx.clip();
+    const pool = ctx.createRadialGradient(mx, hz, 0, mx, hz, depth * 0.92);
+    pool.addColorStop(0, 'rgba(176,210,240,' + (W < 760 ? 0.20 : 0.30).toFixed(2) + ')');
+    pool.addColorStop(0.18, 'rgba(150,190,225,' + (W < 760 ? 0.09 : 0.14).toFixed(2) + ')');
+    pool.addColorStop(0.55, 'rgba(120,165,205,' + (0.05 * dim).toFixed(3) + ')');
+    pool.addColorStop(1, 'rgba(120,165,205,0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(0, hz, W, depth);
+    ctx.restore();
+
+    // 近海平线的一道柔光，让倒影与水线连起来
+    ctx.save();
+    ctx.translate(mx, hz + 1);
+    ctx.scale(1, 0.16);
+    const arc = ctx.createRadialGradient(0, 0, 0, 0, 0, mR * 4.6);
+    arc.addColorStop(0, 'rgba(222,240,255,' + (W < 760 ? 0.22 : 0.34) + ')');
+    arc.addColorStop(0.45, 'rgba(200,226,248,.10)');
+    arc.addColorStop(1, 'rgba(200,226,248,0)');
+    ctx.fillStyle = arc;
+    ctx.beginPath(); ctx.arc(0, 0, mR * 4.6, 0, 6.2832); ctx.fill();
+    ctx.restore();
+
+    const pr = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+    const rows = Math.max(26, Math.round(depth / 5.5));
+    for (let i = 0; dim > 0 && i < rows; i++) {
+      const p = i / rows;
+      const y = hz + Math.pow(p, 1.35) * depth * 0.995;
+      const spread = mR * (1.4 + p * 5.8);
+      const fade = Math.pow(1 - p, 1.45);
+      const k = 2 + Math.round(p * 2);
+      for (let j = 0; j < k; j++) {
+        const r1 = pr(i, j), r2 = pr(i + 40, j + 7), r3 = pr(i + 91, j + 3);
+        const flick = 0.40 + 0.60 * Math.abs(Math.sin(t * (0.7 + r3 * 1.7) + r1 * 6.28 + i * 0.42));
+        let a = fade * flick * 0.7 * dim;
+        if (r2 > 0.82) a *= 1.7;
+        if (a < 0.015) continue;
+        const w = (2 + r2 * 16) * (1 + p * 4.6);
+        const x = mx + (r1 - 0.5) * 2 * spread * (0.6 + 0.4 * Math.sin(i * 0.7 + t * 0.85));
+        if (narrowS && x < W * 0.56) continue;
+        ctx.fillStyle = 'rgba(219,238,255,' + Math.min(a, 0.92).toFixed(3) + ')';
+        ctx.fillRect(x - w / 2, y, w, 0.9 + p * 1.6);
+      }
+    }
+
+    // 波浪线
+    for (let i = 1; i <= 7; i++) {
+      const p = i / 7;
+      const y0 = hz + Math.pow(p, 1.5) * depth;
+      const amp = 0.7 + p * 2.6;
+      const a = 0.045 * (1 - p * 0.5);
+      ctx.strokeStyle = 'rgba(196,222,244,' + a + ')';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 8) {
+        const y = y0 + Math.sin(x * 0.006 * (1 + p) + t * (0.55 + p * 0.5) + i) * amp
+          + Math.sin(x * 0.013 + t * 0.9 + i * 2) * amp * 0.35;
+        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // 岸边极淡的浪花
+    const foam = ctx.createLinearGradient(0, H - 40, 0, H);
+    foam.addColorStop(0, 'rgba(200,225,245,0)');
+    foam.addColorStop(1, 'rgba(200,225,245,.05)');
+    ctx.fillStyle = foam;
+    ctx.fillRect(0, H - 40, W, 40);
+  }
+
+  let raf = 0;
+  function frame(now) {
+    const t = (now - t0) / 1000;
+    cx += (tx - cx) * 0.045;
+    cy += (ty - cy) * 0.045;
+
+    if (!reduce) {
+      if (!meteor && t > nextMeteor) {
+        meteor = {
+          x: rnd(W * 0.1, W * 0.85), y: rnd(10, hz * 0.5),
+          vx: rnd(90, 190), vy: rnd(28, 60), a: 0.85, life: 0
+        };
+      }
+      if (meteor) {
+        meteor.life += 1 / 60;
+        meteor.x += meteor.vx / 60; meteor.y += meteor.vy / 60;
+        meteor.a = Math.max(0, 0.85 * (1 - meteor.life / 1.1));
+        if (meteor.life > 1.1) { meteor = null; nextMeteor = t + 6 + Math.random() * 9; }
+      }
+    }
+
+    ctx.clearRect(0, 0, W, H);
+    drawSky(t);
+    drawSea(t);
+    raf = requestAnimationFrame(frame);
+  }
+
+  if (cvs && ctx) {
+    resize();
+    let rt = 0;
+    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 160); });
+    window.addEventListener('pointermove', (e) => {
+      const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+      const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+      tx = nx * 10; ty = ny * 6;
+    }, { passive: true });
+    if (reduce) { drawSky(0); drawSea(0); }
+    else raf = requestAnimationFrame(frame);
+
+    // 页面不可见时省电
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { cancelAnimationFrame(raf); }
+      else if (!reduce) { t0 = performance.now() - 1000; raf = requestAnimationFrame(frame); }
+    });
+  }
+
+  /* =========================================================
+     二、内容
+     ========================================================= */
+  let photos = [];
+  const toastEl = $('#toast');
+  let toastTimer = 0;
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2200);
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function fillSite(site) {
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v != null && v !== '') el.textContent = v; };
+    set('siteName', site.name); set('navName', site.name);
+    set('siteEn', site.en); set('navEn', site.en);
+    set('siteRole', site.role); set('siteTagline', site.tagline);
+    set('siteLoc', site.location); set('metaLoc', site.location);
+    set('siteSince', site.since); set('metaSince', site.since);
+    set('metaWx', site.wechat); set('wxTxt', site.wechat);
+    set('siteFooter', site.footer); set('footName', site.name);
+    set('metaSign', site.signature);
+    const mail = site.email || '';
+    const mt = document.getElementById('mailTxt'); if (mt) mt.textContent = mail;
+    const mm = document.getElementById('metaMail'); if (mm) { mm.textContent = mail; mm.href = 'mailto:' + mail; }
+    document.title = (site.name || '我') + ' · 个人主页';
+
+    const box = $('#aboutTxt');
+    if (box) {
+      const arr = Array.isArray(site.about) ? site.about : String(site.about || '').split(/\n+/);
+      box.innerHTML = arr.filter(Boolean).map(p => '<p>' + esc(p) + '</p>').join('');
+    }
+  }
+
+  function cardHTML(p, i) {
+    return `
+      <figure class="ph" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || '照片')}">
+        <img src="photos/${esc(p.f)}" width="${p.w || 1000}" height="${p.h || 1250}"
+             alt="${esc(p.title || '')}" loading="${i < 5 ? 'eager' : 'lazy'}" decoding="async">
+        <span class="no">${String(i + 1).padStart(2, '0')}</span>
+        <div class="ov"><b>${esc(p.title || '')}</b><em>${esc(p.date || '')}</em></div>
+      </figure>`;
+  }
+
+  /* 按“最短列优先”分列，避免出现空洞；改版只重排，不重读数据 */
+  let mzCols = 0;
+  function buildGallery() {
+    const box = $('#masonry');
+    if (!box) return;
+    const n = window.innerWidth >= 1080 ? 3 : 2;
+    mzCols = n;
+    const gap = window.innerWidth < 620 ? 10 : (window.innerWidth < 1080 ? 14 : 18);
+    box.style.gap = gap + 'px';
+    const cw = (box.clientWidth - gap * (n - 1)) / n;
+    const cols = Array.from({ length: n }, () => []);
+    const hs = new Array(n).fill(0);
+    photos.forEach((p, i) => {
+      let k = 0;
+      for (let j = 1; j < n; j++) if (hs[j] < hs[k] - 0.5) k = j;
+      hs[k] += cw * ((p.h || 1250) / (p.w || 1000)) + gap;
+      cols[k].push({ p, i });
+    });
+    box.innerHTML = cols.map(c => '<div class="mz-col">' + c.map(o => cardHTML(o.p, o.i)).join('') + '</div>').join('');
+
+    const io = new IntersectionObserver((es) => {
+      es.forEach((e) => {
+        if (e.isIntersecting) {
+          const el = e.target;
+          const i = +el.dataset.i;
+          setTimeout(() => el.classList.add('on'), Math.min(i, 8) * 55);
+          io.unobserve(el);
+        }
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.02 });
+    $$('.ph', box).forEach(el => {
+      io.observe(el);
+      el.addEventListener('click', () => openLB(+el.dataset.i));
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLB(+el.dataset.i); } });
+    });
+  }
+
+  function renderGallery(list) {
+    photos = list || [];
+    const cnt = $('#gCount'); if (cnt) cnt.textContent = photos.length;
+    buildGallery();
+  }
+
+  function layoutMasonry() {
+    const n = window.innerWidth >= 1080 ? 3 : 2;
+    if (n !== mzCols) buildGallery();
+  }
+
+  function renderNotes(list) {
+    const box = $('#timeline');
+    if (!box) return;
+    if (!list || !list.length) { box.innerHTML = '<p style="color:var(--mute);font-size:13px">还没有写。</p>'; return; }
+    box.innerHTML = list.map(n => `
+      <article class="tl-item rv">
+        <div class="tl-date">${esc(n.date || '')}</div>
+        <div class="tl-body">
+          ${n.title ? '<h3>' + esc(n.title) + '</h3>' : ''}
+          <p>${esc(n.text || '').replace(/\n/g, '<br>')}</p>
+        </div>
+      </article>`).join('');
+    observeRv();
+  }
+
+  /* =========================================================
+     三、灯箱
+     ========================================================= */
+  const lb = $('#lb'), lbImg = $('#lbImg');
+  let cur = 0;
+  function openLB(i) {
+    if (!photos[i]) return;
+    cur = i;
+    paintLB();
+    lb.hidden = false;
+    requestAnimationFrame(() => lb.classList.add('on'));
+    document.body.style.overflow = 'hidden';
+  }
+  function paintLB() {
+    const p = photos[cur]; if (!p) return;
+    lbImg.src = 'photos/' + p.f;
+    lbImg.alt = p.title || '';
+    $('#lbTitle').textContent = p.title || '';
+    $('#lbNote').textContent = p.note || p.date || '';
+    $('#lbIdx').textContent = cur + 1;
+    $('#lbTot').textContent = photos.length;
+  }
+  function closeLB() {
+    lb.classList.remove('on');
+    document.body.style.overflow = '';
+    setTimeout(() => { lb.hidden = true; lbImg.removeAttribute('src'); }, 420);
+  }
+  function step(d) { cur = (cur + d + photos.length) % photos.length; paintLB(); }
+
+  if (lb) {
+    $('#lbClose').addEventListener('click', closeLB);
+    $('#lbPrev').addEventListener('click', () => step(-1));
+    $('#lbNext').addEventListener('click', () => step(1));
+    lb.addEventListener('click', (e) => { if (e.target === lb) closeLB(); });
+    document.addEventListener('keydown', (e) => {
+      if (lb.hidden) return;
+      if (e.key === 'Escape') closeLB();
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'ArrowRight') step(1);
+    });
+    let sx = 0, sy = 0;
+    lb.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    lb.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  }
+
+  /* =========================================================
+     四、交互
+     ========================================================= */
+  const nav = $('#nav');
+  const prog = $('#prog i');
+  const secs = ['about', 'gallery', 'notes', 'contact'];
+  function onScroll() {
+    const y = window.scrollY || 0;
+    if (nav) nav.classList.toggle('solid', y > 60);
+    if (prog) {
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      prog.style.width = (h > 0 ? Math.min(1, y / h) * 100 : 0) + '%';
+    }
+    let active = '';
+    for (const id of secs) {
+      const el = document.getElementById(id);
+      if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.42) active = id;
+    }
+    $$('#navLinks a[data-sec]').forEach(a => a.classList.toggle('on', a.dataset.sec === active));
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  let mzT = 0;
+  window.addEventListener('resize', () => { clearTimeout(mzT); mzT = setTimeout(layoutMasonry, 150); });
+  window.addEventListener('load', () => setTimeout(layoutMasonry, 120));
+  onScroll();
+
+  const burger = $('#burger');
+  if (burger && nav) {
+    burger.addEventListener('click', () => nav.classList.toggle('open'));
+    $$('#navLinks a').forEach(a => a.addEventListener('click', () => nav.classList.remove('open')));
+  }
+
+  function observeRv() {
+    const els = $$('.rv:not(.on)');
+    if (!els.length) return;
+    const io = new IntersectionObserver((es) => {
+      es.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); }
+      });
+    }, { rootMargin: '0px 0px -10% 0px', threshold: 0.08 });
+    els.forEach(el => io.observe(el));
+  }
+
+  const mailBtn = $('#mailBtn');
+  if (mailBtn) {
+    mailBtn.addEventListener('click', async () => {
+      const txt = $('#mailTxt').textContent.trim();
+      try {
+        await navigator.clipboard.writeText(txt);
+        toast('邮箱已复制');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); toast('邮箱已复制'); } catch (e2) { toast(txt); }
+        document.body.removeChild(ta);
+      }
+    });
+  }
+
+  const yr = $('#yr'); if (yr) yr.textContent = new Date().getFullYear();
+
+  /* =========================================================
+     五、加载数据
+     ========================================================= */
+  fetch('site.json')
+    .then(r => r.json())
+    .then((d) => {
+      fillSite(d.site || {});
+      renderGallery(d.photos || []);
+      renderNotes(d.notes || []);
+      observeRv();
+      const ld = $('#loading');
+      if (ld) { ld.classList.add('out'); setTimeout(() => ld.remove(), 900); }
+    })
+    .catch((err) => {
+      console.error(err);
+      const ld = $('#loading');
+      if (ld) ld.innerHTML = '<em>内容没加载出来，刷新试试</em>';
+    });
+
+  // 首屏锚点
+  if (location.hash) {
+    const el = document.querySelector(location.hash);
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }), 260);
+  }
+})();
+
+
+

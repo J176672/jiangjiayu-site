@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>江家宇 · 个人主页</title>
+<meta name="description" content="深夜的海、几张照片、一些零碎的想法。">
+<meta name="theme-color" content="#04080e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='13' r='7' fill='%23eaf1fa'/%3E%3Cpath d='M2 24c4-3 7-3 11 0s7 3 11 0 4-2 6 0' stroke='%236c7f96' fill='none' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="progress" id="prog" aria-hidden="true"><i></i></div>
+
+<header class="nav" id="nav">
+  <a class="brand" href="#top">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9.4" r="4.6" fill="currentColor"/><path d="M2 17.6c2.6-2 4.6-2 7.2 0s4.6 2 7.2 0 4-1.4 5.6 0" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/></svg></span>
+    <span class="brand-txt"><b id="navName">江家宇</b><em id="navEn">JIANG JIAYU</em></span>
+  </a>
+  <nav class="nav-links" id="navLinks">
+    <a href="#about" data-sec="about">关于</a>
+    <a href="#gallery" data-sec="gallery">相册</a>
+    <a href="#notes" data-sec="notes">手记</a>
+    <a href="#contact" data-sec="contact">联系</a>
+  </nav>
+  <button class="nav-burger" id="burger" aria-label="目录"><i></i><i></i></button>
+</header>
+
+<main>
+  <!-- ========== 首屏 ========== -->
+  <section id="top" class="hero">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div class="hero-fade" aria-hidden="true"></div>
+
+    <div class="hero-inner">
+      <p class="eyebrow" data-run><span class="hair-l"></span><span id="siteLoc">广东 · 惠州</span></p>
+      <h1 class="hero-name" id="siteName" data-run>江家宇</h1>
+      <div class="hero-rule" data-run><span class="r-l"></span><span class="r-t" id="siteEn">JIANG JIAYU</span><span class="r-r"></span></div>
+      <p class="hero-role" id="siteRole" data-run>在惠州，做点自己的事</p>
+      <p class="hero-tag" id="siteTagline" data-run></p>
+      <div class="hero-acts" data-run>
+        <a class="btn" href="#gallery"><span>看相册</span><i aria-hidden="true"></i></a>
+        <a class="btn ghost" href="#contact"><span>说句话</span></a>
+      </div>
+    </div>
+
+    <div class="hero-side" aria-hidden="true"><span>NIGHT&nbsp;SEA</span><i></i><span id="siteSince">2026</span></div>
+    <a class="scroll-cue" href="#about" aria-label="向下"><span>SCROLL</span><i></i></a>
+  </section>
+
+  <!-- ========== 关于 ========== -->
+  <section id="about" class="sec">
+    <div class="rail"><span>01</span><em>ABOUT</em></div>
+    <div class="sec-inner about">
+      <div class="about-txt" id="aboutTxt"></div>
+      <aside class="about-meta">
+        <h3>INFO</h3>
+        <dl>
+          <div><dt>现居</dt><dd id="metaLoc">广东 · 惠州</dd></div>
+          <div><dt>邮箱</dt><dd><a id="metaMail" href="#">hello@example.com</a></dd></div>
+          <div><dt>微信</dt><dd id="metaWx">你的微信号</dd></div>
+          <div><dt>起始</dt><dd id="metaSince">2026</dd></div>
+        </dl>
+        <p class="sign" id="metaSign">— 江家宇</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ========== 相册 ========== -->
+  <section id="gallery" class="sec">
+    <div class="rail"><span>02</span><em>GALLERY</em></div>
+    <div class="sec-inner">
+      <div class="sec-head">
+        <h2>相册</h2>
+        <p class="sub"><span id="gCount">0</span> 张 · 大多是海</p>
+        <p class="hint">点击看大图</p>
+      </div>
+      <div class="masonry" id="masonry"></div>
+    </div>
+  </section>
+
+  <!-- ========== 手记 ========== -->
+  <section id="notes" class="sec">
+    <div class="rail"><span>03</span><em>NOTES</em></div>
+    <div class="sec-inner">
+      <div class="sec-head">
+        <h2>手记</h2>
+        <p class="sub">想到什么写什么</p>
+      </div>
+      <div class="timeline" id="timeline"></div>
+    </div>
+  </section>
+
+  <!-- ========== 联系 ========== -->
+  <section id="contact" class="sec contact">
+    <div class="rail"><span>04</span><em>CONTACT</em></div>
+    <div class="sec-inner">
+      <p class="cta-en">Get in touch</p>
+      <p class="cta-cn">如果你也想说点什么</p>
+      <button class="mail" id="mailBtn" title="点击复制">
+        <span id="mailTxt">hello@example.com</span>
+        <i aria-hidden="true"></i>
+      </button>
+      <p class="wx">微信 · <span id="wxTxt">你的微信号</span></p>
+      <div class="cta-line" aria-hidden="true"></div>
+      <p class="cta-foot" id="siteFooter">夜深了，早点睡。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>© <span id="yr">2026</span> <span id="footName">江家宇</span></span>
+</footer>
+
+<div class="loading" id="loading"><span></span><em>正在铺开夜色…</em></div>
+
+<!-- 灯箱 -->
+<div class="lb" id="lb" hidden>
+  <button class="lb-close" id="lbClose" aria-label="关闭">&times;</button>
+  <button class="lb-prev" id="lbPrev" aria-label="上一张">&#8249;</button>
+  <button class="lb-next" id="lbNext" aria-label="下一张">&#8250;</button>
+  <figure class="lb-fig">
+    <img id="lbImg" alt="">
+    <figcaption>
+      <div class="lb-cap"><b id="lbTitle"></b><em id="lbNote"></em></div>
+      <div class="lb-num"><span id="lbIdx">1</span><i>/</i><span id="lbTot">1</span></div>
+    </figcaption>
+  </figure>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
