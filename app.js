@@ -312,6 +312,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2200);
   }
+  window.__toast = toast;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -1220,11 +1221,11 @@
       calBtn.classList.add('on');
       listEl.innerHTML = '';
       const tip = document.createElement('p');
-      tip.textContent = '播放到哪一句，就点哪一句；点一下即可对上（可分多次）';
-      listEl.appendChild(tip);
+      tip.innerHTML = '<span>唱到哪句点哪句</span>';
       const rst = document.createElement('button');
       rst.type = 'button';
-      rst.innerHTML = '<s>重置</s>恢复默认时间轴';
+      rst.className = 'rst';
+      rst.textContent = '重置';
       rst.addEventListener('click', (ev) => {
         ev.stopPropagation();
         anchors = [];
@@ -1232,8 +1233,10 @@
         listEl.hidden = true;
         calBtn.classList.remove('on');
         tick();
+        if (window.__toast) window.__toast('歌词时间轴已重置');
       });
-      listEl.appendChild(rst);
+      tip.appendChild(rst);
+      listEl.appendChild(tip);
       lrc.forEach((L, idx) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -1252,8 +1255,8 @@
       });
       /* 列表打开时把当前行滚到眼前 */
       const iNow = lineIdxAt(audio.currentTime || 0);
-      if (iNow > 0 && listEl.children[iNow + 2]) {
-        listEl.scrollTop = Math.max(0, listEl.children[iNow + 2].offsetTop - 26);
+      if (iNow > 0 && listEl.children[iNow + 1]) {
+        listEl.scrollTop = Math.max(0, listEl.children[iNow + 1].offsetTop - 34);
       }
     });
 

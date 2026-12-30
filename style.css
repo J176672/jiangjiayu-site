@@ -661,12 +661,18 @@ a{color:inherit;text-decoration:none}
 .bgm-cal.on{color:#0a1017;background:rgba(207,227,244,.86)}
 
 /* 校准：列出所有歌词行，点一句就对上 */
-.bgm-list{max-height:186px;overflow:auto;margin-top:9px;padding-top:8px;border-top:1px solid rgba(223,234,255,.08)}
+.bgm-list{position:relative;max-height:186px;overflow:auto;margin-top:9px;padding-top:0;border-top:1px solid rgba(223,234,255,.08)}
 .bgm-list p{
-  position:sticky;top:0;z-index:1;margin:0 0 6px;padding:1px 0 6px;
-  font-size:10.5px;letter-spacing:.08em;color:rgba(207,227,244,.4);
-  background:rgba(6,11,18,.97);
+  position:sticky;top:0;z-index:1;margin:0 0 4px;padding:8px 0 7px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:nowrap;
+  font-size:10.5px;letter-spacing:.06em;color:rgba(207,227,244,.4);
+  background:#060b12;
 }
+.bgm-list p .rst{
+  border:0;background:none;cursor:pointer;padding:2px 4px;border-radius:5px;
+  font-size:10px;letter-spacing:.1em;color:rgba(207,227,244,.5);
+}
+.bgm-list p .rst:hover{color:#eef6ff;background:rgba(207,227,244,.1)}
 .bgm-list button{
   display:block;width:100%;text-align:left;border:0;background:none;cursor:pointer;
   padding:7px 8px;border-radius:7px;font-family:var(--serif);font-size:13px;letter-spacing:.03em;
