@@ -69,7 +69,7 @@
   el.src = u;
   if (isVid) { el.controls = true; el.playsInline = true; el.autoplay = true; }
   el.onerror = function () {
-    stage.innerHTML = '<p class="tip"><b>打不开了</b>这条链接已过期（有效期 30 分钟）。回到相册重新点一次「直链」就行。</p>';
+    stage.innerHTML = '<p class="tip"><b>打不开了</b>链接可能已过期（有效期 30 分钟），也可能这个文件被删掉了。回到相册重新点一次「直链」就行。</p>';
   };
   stage.innerHTML = '';
   stage.appendChild(el);

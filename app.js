@@ -458,9 +458,9 @@
       const a = aspect(p);
       return (a > 0.05 && a < 5) ? 1 / a : 0.8;
     });
-    /* 分行：每行先铺满，再在「少放一张」和「按铺满」之间挑高度更接近目标的那行，
-       这样同一屏里行高不会一会儿 95 一会儿 143 */
-    const rows = [];
+    /* 分行：先按「铺满整宽」 greedy 切，再处理孤图——
+       中间某行只剩 1 张时从上一行借一张过来，避免一行只放一张、右边空一大块 */
+    const groups = [];
     let i = 0;
     while (i < photos.length) {
       let sum = 0, n = 0;
@@ -468,27 +468,27 @@
         sum += ratios[i + n]; n++;
         if (sum * target + G * (n - 1) >= W) break;
       }
-      const rest = photos.length - i;
-      const hOf = k => {
-        let s = 0; for (let j = 0; j < k; j++) s += ratios[i + j];
-        return (W - G * (k - 1)) / s;
-      };
-      const full = sum * target + G * (n - 1) >= W;   /* 这一行是否已经铺满整宽 */
-      let pick = n;
-      if (full && n > 1) {
-        const hA = hOf(n), hB = hOf(n - 1);
-        if (Math.abs(hB - target) < Math.abs(hA - target)) pick = n - 1;
-      }
-      pick = Math.min(pick, rest);
-      let h = hOf(pick);
-      if (pick === 1) h = Math.min(h, target * 1.2);  /* 只剩一张别拉成一整行 */
-      h = Math.max(target * 0.8, Math.min(h, target * 1.25));
-      if (i + pick >= photos.length) h = Math.min(h, target * 1.12);  /* 收尾那行别比上面大一圈 */
-      const items = [];
-      for (let k = 0; k < pick; k++) items.push({ i: i + k, w: Math.round(ratios[i + k] * h) });
-      rows.push({ h: Math.round(h), items });
-      i += pick;
+      const g = [];
+      for (let k = 0; k < n; k++) g.push(i + k);
+      groups.push(g);
+      i += n;
     }
+    for (let r = 1; r < groups.length; r++) {
+      let k = r;
+      while (groups[k].length === 1 && groups[k - 1] && groups[k - 1].length >= 2) {
+        groups[k].unshift(groups[k - 1].pop());
+        k--;
+      }
+    }
+    const rows = groups.map((g, gi) => {
+      let s = 0;
+      g.forEach(k => { s += ratios[k]; });
+      let h = (W - G * (g.length - 1)) / s;
+      if (g.length === 1) h = Math.min(h, target * 1.2);   /* 全站只有一张时别拉成一整行 */
+      h = Math.max(target * 0.8, Math.min(h, target * 1.25));
+      if (gi === groups.length - 1) h = Math.min(h, target * 1.12);  /* 收尾那行别比上面大一圈 */
+      return { h: Math.round(h), items: g.map(k => ({ i: k, w: Math.round(ratios[k] * h) })) };
+    });
     box.innerHTML = rows.map(r => '<div class="mz-row" style="height:' + r.h + 'px;gap:' + G + 'px">'
       + r.items.map(o => cardHTML(photos[o.i], o.i)
         .replace('<figure class="ph', '<figure style="width:' + o.w + 'px" class="ph')).join('')
