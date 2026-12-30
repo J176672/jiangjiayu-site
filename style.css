@@ -802,7 +802,10 @@ body.entry-on{overflow:hidden}
   .masonry{grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
 }
 @media (min-width:1080px){
-  .masonry{grid-template-columns:repeat(5,minmax(0,1fr));gap:15px}
+  .masonry{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+}
+@media (min-width:1560px){
+  .masonry{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 .masonry.solo{grid-template-columns:minmax(0,440px)}
 @media (max-width:760px){
