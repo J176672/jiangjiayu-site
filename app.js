@@ -711,7 +711,10 @@
       + '<span class="bgm-t">' + esc(m.title || '背景音乐') + '</span>'
       + '<span class="bgm-note" aria-live="polite"></span>'
       + '</button><button class="bgm-x" type="button" title="关掉音乐" aria-label="关掉音乐">×</button>';
-    document.body.appendChild(box);
+    /* 放进导航条里（面包屑右侧），而不是浮在页面右下角 */
+    const navEl = document.getElementById('nav');
+    const burgerEl = document.getElementById('burger');
+    if (navEl) navEl.insertBefore(box, burgerEl || null); else document.body.appendChild(box);
 
     const main = box.querySelector('.bgm-main');
     let playing = false, fadeTimer = 0;
