@@ -75,16 +75,20 @@
       '<option value="' + esc(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
   }
 
+  const BLANK_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   function renderPhotos() {
     const box = $('#photoList');
     box.innerHTML = photos.map((p, i) => {
       const isV = p.type === 'video';
-      const src = mediaSrc(p.f, isV);
+      /* 私密对象是私有读：后台也得先换签名，否则缩略图就是一片 403 空白 */
+      const needSign = !!(p.priv && /^https?:\/\//.test(String(p.f || '')));
+      const src = needSign ? BLANK_SRC : mediaSrc(p.f, isV);
+      const sf = needSign ? ` data-sf="${esc(p.f)}"` : '';
       return `
       <div class="pcard" data-id="${esc(p.id)}">
         <div class="thumb">
-          ${isV ? `<video src="${src}" preload="metadata" muted playsinline></video><span class="vtag">视频</span>`
-        : `<img src="${src}" alt="" loading="lazy">`}
+          ${isV ? `<video src="${src}"${sf} preload="metadata" muted playsinline></video><span class="vtag">视频</span>`
+        : `<img src="${src}"${sf} alt="" loading="lazy">`}
           <span class="ord">${String(i + 1).padStart(2, '0')}</span>
           <div class="acts">
             <button data-act="up" title="前移">↑</button>
@@ -101,6 +105,18 @@
         </div>
       </div>`;
     }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('[data-sf]'), function (el) {
+      const f = el.getAttribute('data-sf');
+      fetch('/api/admin/photo/sign?f=' + encodeURIComponent(f), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.ok) return;
+          el.setAttribute('src', d.url);
+          if (el.tagName === 'VIDEO') { try { el.load(); } catch (e) { } }
+          el.removeAttribute('data-sf');
+        })
+        .catch(function () { });
+    });
   }
 
   /* ---------- 分类管理 ---------- */
