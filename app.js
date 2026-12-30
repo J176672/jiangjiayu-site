@@ -812,9 +812,21 @@
   /* =========================================================
      五、加载数据
      ========================================================= */
-  fetch('site.json')
-    .then(r => r.json())
+  /* 先问接口；接口不可用（公网函数缺失/报错）就退回静态 site.json，
+     保证页面至少能显示内容，而不是停在"正在铺开夜色…" */
+  function readData() {
+    return fetch('site.json')
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('api ' + r.status)); })
+      .catch(function () {
+        return fetch('site.json', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+      });
+  }
+
+  readData()
     .then((d) => {
+      if (!d) throw new Error('没有拿到内容');
       fillSite(d.site || {});
       initEntry(d.site || {}, (d.site && d.site.music) || null);
       initBgm((d.site && d.site.music) || null);
