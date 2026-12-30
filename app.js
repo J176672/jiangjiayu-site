@@ -1007,7 +1007,6 @@
       +   '<div class="bgm-row"><span class="t-cur">0:00</span><span class="t-dur">--:--</span></div>'
       +   '<div class="bgm-tools">'
       +     '<button class="bgm-ib pp" type="button" aria-label="播放/暂停">' + ICON_PLAY + '</button>'
-      +     '<button class="bgm-ib wide vol" type="button" title="音量">音量</button>'
       +     '<button class="bgm-cal" type="button">校准歌词</button>'
       +   '</div>'
       +   '<div class="bgm-list" hidden></div>'
@@ -1071,7 +1070,6 @@
         fadeTo(vol, 1400);
       }
       box.classList.remove('wait', 'muted');
-      try { paintVol(); } catch (e) { }
     }
     ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev => {
       window.addEventListener(ev, unlock, { passive: true });
@@ -1088,7 +1086,6 @@
     const lCur = pop.querySelector('.l-cur');
     const lNext = pop.querySelector('.l-next');
     const ppBtn = pop.querySelector('.bgm-ib.pp');
-    const volBtn = pop.querySelector('.bgm-ib.vol');
     const calBtn = pop.querySelector('.bgm-cal');
     const listEl = pop.querySelector('.bgm-list');
 
@@ -1208,21 +1205,7 @@
     window.addEventListener('resize', () => { if (pop.classList.contains('open')) placePop(); });
     window.addEventListener('scroll', () => { if (pop.classList.contains('open')) placePop(); }, { passive: true });
 
-    /* 音量：40% → 70% → 0 → 40% 循环 */
-    let volPct = Math.round(vol * 100);
-    function paintVol() {
-      const eff = audio.muted ? 0 : volPct;
-      volBtn.textContent = eff ? ('音量 ' + eff + '%') : '已静音';
-      volBtn.style.opacity = eff ? '1' : '.55';
-    }
-    volBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (audio.muted || !volPct) { audio.muted = false; volPct = Math.round(vol * 100) || 40; }
-      else if (volPct < 55) volPct = Math.round(vol * 100) > 55 ? Math.round(vol * 100) : 70;
-      else volPct = 0;
-      audio.volume = Math.max(0, Math.min(1, volPct / 100));
-      paintVol();
-    });
+    /* 音量固定在后台设的初始音量（默认 40%），不提供调节；浏览器静音自动播放的那一下也按这个音量放出来 */
 
     /* 校准：点一句就对上，多句可分段对齐 */
     calBtn.addEventListener('click', (e) => {
@@ -1313,7 +1296,6 @@
       try { localStorage.setItem('bgm_off', '1'); } catch (e2) { }
       box.classList.add('off');
     });
-    paintVol();
 
     if (m.on !== false && !off) {
       /* 有进入封面时，别急着自动播——等封面上那一次真实点击，一次就够 */
