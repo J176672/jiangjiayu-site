@@ -65,8 +65,8 @@ export async function onRequestGet(context) {
   const key = keyOf(f, base);
   if (!key) return json({ ok: false, msg: '不是私密对象' }, 400);
   /* 相册加载用 600 秒；「直链」给别人看时最多放宽到 1 小时 */
-  const want = Number(u.searchParams.get('ttl')) || 600;
-  const ttl = Math.min(Math.max(want, 60), 3600);
+  const ttlWant = Number(u.searchParams.get('ttl')) || 600;
+  const ttl = Math.min(Math.max(ttlWant, 60), 3600);
   const url = await signGet(env, key, ttl);
   return json({ ok: true, url: url, ttl: ttl });
 }
