@@ -109,7 +109,7 @@
       box.innerHTML = cats.length
         ? cats.map(c => {
           const n = photos.filter(p => String(p.cat || '') === c).length;
-          return '<span class="cchip" data-cat="' + esc(c) + '">' + esc(c)
+          return '<span class="cchip" data-cat="' + esc(c) + '" title="双击改名">' + esc(c)
             + '<i class="cn">' + n + '</i><b class="cx" title="删除这个分类">×</b></span>';
         }).join('')
         : '<span class="cempty">还没有分类，右边写个名字点「添加」</span>';
@@ -123,8 +123,10 @@
     }
   }
 
-  async function saveCats(next, msg) {
-    const d = await api('/api/admin/cats', { cats: next });
+  async function saveCats(next, msg, rename) {
+    const body = { cats: next };
+    if (rename) body.rename = rename;
+    const d = await api('/api/admin/cats', body);
     cats = d.cats || [];
     photos = d.photos || photos;
     renderCats(); renderPhotos();
@@ -140,9 +142,45 @@
     catch (err) { toast(err.message, true); }
   }
 
+  /* 双击分类名 → 就地改名，里面的内容跟着换到新名字（不会打回未分类） */
+  function startRename(chip) {
+    if (chip.dataset.editing) return;
+    const old = chip.dataset.cat;
+    const n = photos.filter(p => String(p.cat || '') === old).length;
+    chip.dataset.editing = '1';
+    chip.classList.add('editing');
+    chip.innerHTML = '<input class="cinput" value="' + esc(old) + '"><i class="cn">' + n + '</i>';
+    const inp = chip.querySelector('.cinput');
+    inp.focus(); inp.select();
+    let done = false;
+    const commit = async (doSave) => {
+      if (done) return;
+      done = true;
+      const v = inp.value.trim();
+      if (!doSave || !v || v === old) { renderCats(); return; }
+      if (cats.indexOf(v) >= 0) { toast('已经有这个分类了', true); renderCats(); return; }
+      if (v.length > 20) { toast('分类名最多 20 个字', true); renderCats(); return; }
+      const next = cats.map(c => (c === old ? v : c));
+      try {
+        await saveCats(next, '「' + old + '」已改名为「' + v + '」（' + n + ' 个内容跟着走）', { from: old, to: v });
+      } catch (err) { toast(err.message, true); renderCats(); }
+    };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+    });
+    inp.addEventListener('blur', () => { commit(true); });
+  }
+
   if ($('#catAdd')) {
     $('#catAdd').addEventListener('click', addCat);
     $('#catNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } });
+    $('#catChips').addEventListener('dblclick', (e) => {
+      const chip = e.target.closest('.cchip');
+      if (!chip || e.target.closest('.cx') || e.target.classList.contains('cinput')) return;
+      e.preventDefault();
+      startRename(chip);
+    });
     $('#catChips').addEventListener('click', async (e) => {
       const x = e.target.closest('.cx'); if (!x) return;
       const chip = x.closest('.cchip');
