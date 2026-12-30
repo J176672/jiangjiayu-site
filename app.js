@@ -867,8 +867,23 @@
 
   const burger = $('#burger');
   if (burger && nav) {
-    burger.addEventListener('click', () => nav.classList.toggle('open'));
+    burger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      nav.classList.toggle('open');
+    });
     $$('#navLinks a').forEach(a => a.addEventListener('click', () => nav.classList.remove('open')));
+    /* 点菜单外面的地方就收起（手机上不再整屏铺开，点空白即退出） */
+    document.addEventListener('click', (e) => {
+      if (!nav.classList.contains('open')) return;
+      const links = document.getElementById('navLinks');
+      if (links && (links.contains(e.target) || burger.contains(e.target))) return;
+      nav.classList.remove('open');
+    });
+    window.addEventListener('resize', () => nav.classList.remove('open'));
+    /* 页面往下滚也收起，免得卡片一直悬在正文上 */
+    window.addEventListener('scroll', () => {
+      if (nav.classList.contains('open') && window.scrollY > 40) nav.classList.remove('open');
+    }, { passive: true });
   }
 
   function observeRv() {
@@ -942,6 +957,8 @@
      ========================================================= */
   function initBgm(m) {
     if (!m || !m.f) return;
+    const ICON_PLAY = '<svg viewBox="0 0 10 10"><path d="M2.2 1.1l6.6 3.9-6.6 3.9z"/></svg>';
+    const ICON_PAUSE = '<svg viewBox="0 0 10 10"><rect x="2" y="1.4" width="2" height="7.2"/><rect x="6" y="1.4" width="2" height="7.2"/></svg>';
     /* 相对路径：本机 /media/xxx 与公网 media/xxx 都能取到同一个文件 */
     const src = /^https?:\/\//.test(m.f) ? m.f : ('media/' + m.f);
     const vol = Math.max(0, Math.min(100, Number(m.vol) || 40)) / 100;
@@ -958,15 +975,32 @@
 
     const box = document.createElement('div');
     box.className = 'bgm' + (off ? ' wait' : '');
-    box.innerHTML = '<button class="bgm-main" type="button">'
+    box.innerHTML = '<button class="bgm-main" type="button" title="播放器">'
       + '<i class="bgm-i" aria-hidden="true"><span></span><span></span><span></span></i>'
       + '<span class="bgm-t">' + esc(m.title || '背景音乐') + '</span>'
       + '<span class="bgm-note" aria-live="polite"></span>'
-      + '</button><button class="bgm-x" type="button" title="关掉音乐" aria-label="关掉音乐">×</button>';
+      + '</button><button class="bgm-x" type="button" title="关掉音乐" aria-label="关掉音乐">×</button>'
+      + '<span class="bgm-line" aria-hidden="true"><i></i></span>'
+      + '<div class="bgm-pop">'
+      +   '<div class="bgm-lyr"><b class="l-cur">—</b><em class="l-next"></em></div>'
+      +   '<div class="bgm-bar" role="slider" aria-label="播放进度"><i></i><u></u></div>'
+      +   '<div class="bgm-row"><span class="t-cur">0:00</span><span class="t-dur">--:--</span></div>'
+      +   '<div class="bgm-tools">'
+      +     '<button class="bgm-ib pp" type="button" aria-label="播放/暂停">' + ICON_PLAY + '</button>'
+      +     '<button class="bgm-ib wide vol" type="button" title="音量">音量</button>'
+      +     '<button class="bgm-cal" type="button">校准歌词</button>'
+      +   '</div>'
+      +   '<div class="bgm-list" hidden></div>'
+      + '</div>';
     /* 放进导航条里（面包屑右侧），而不是浮在页面右下角 */
     const navEl = document.getElementById('nav');
     const burgerEl = document.getElementById('burger');
     if (navEl) navEl.insertBefore(box, burgerEl || null); else document.body.appendChild(box);
+    /* 面板单独挂在 body 上：父级有 backdrop-filter 会把 fixed 变成相对父级，
+       挂 body 才能按视口算位置，手机上也才不会挤成一条竖线 */
+    const popEl = box.querySelector('.bgm-pop');
+    box.removeChild(popEl);
+    document.body.appendChild(popEl);
 
     const main = box.querySelector('.bgm-main');
     let playing = false, fadeTimer = 0;
@@ -1017,26 +1051,247 @@
         fadeTo(vol, 1400);
       }
       box.classList.remove('wait', 'muted');
+      try { paintVol(); } catch (e) { }
     }
     ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll'].forEach(ev => {
       window.addEventListener(ev, unlock, { passive: true });
     });
 
+    /* ---------- 展开面板：进度条 / 时间 / 歌词 ---------- */
+    const pop = popEl;
+    const barEl = pop.querySelector('.bgm-bar');
+    const barFill = pop.querySelector('.bgm-bar i');
+    const barDot = pop.querySelector('.bgm-bar u');
+    const lineEl = box.querySelector('.bgm-line i');
+    const tCur = pop.querySelector('.t-cur');
+    const tDur = pop.querySelector('.t-dur');
+    const lCur = pop.querySelector('.l-cur');
+    const lNext = pop.querySelector('.l-next');
+    const ppBtn = pop.querySelector('.bgm-ib.pp');
+    const volBtn = pop.querySelector('.bgm-ib.vol');
+    const calBtn = pop.querySelector('.bgm-cal');
+    const listEl = pop.querySelector('.bgm-list');
+
+    function parseLrc(txt) {
+      const out = [];
+      String(txt || '').split(/\r?\n/).forEach((line) => {
+        const mm = line.match(/^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\](.*)$/);
+        if (!mm) return;
+        const frac = mm[3] ? Number('0.' + mm[3]) : 0;
+        const t = Number(mm[1]) * 60 + Number(mm[2]) + frac;
+        const s = mm[4].replace(/\[[^\]]*\]/g, '').trim();
+        if (!s) return;
+        if (/^(作词|作曲|编曲|制作|词|曲)/.test(s)) return;
+        out.push({ t: t, s: s });
+      });
+      out.sort((a, b) => a.t - b.t);
+      return out;
+    }
+    const lrc = parseLrc(m.lrc);
+    let anchors = [];
+    try { anchors = JSON.parse(localStorage.getItem('bgm_anchors') || '[]') || []; } catch (e) { anchors = []; }
+    if (!Array.isArray(anchors)) anchors = [];
+
+    function offFor(idx) {
+      let best = null;
+      for (let k = 0; k < anchors.length; k++) {
+        const a = anchors[k];
+        if (!a || typeof a.i !== 'number') continue;
+        if (a.i <= idx && (!best || a.i > best.i)) best = a;
+      }
+      return best ? Number(best.off) || 0 : 0;
+    }
+    function lineIdxAt(cur) {
+      let best = -1;
+      for (let k = 0; k < lrc.length; k++) {
+        if (lrc[k].t + offFor(k) <= cur + 0.12) best = k;
+      }
+      return best;
+    }
+    function fmtT(t) {
+      if (!isFinite(t) || t < 0) t = 0;
+      const mm = Math.floor(t / 60), ss = Math.floor(t % 60);
+      return mm + ':' + (ss < 10 ? '0' : '') + ss;
+    }
+    function paintLyric(cur) {
+      if (!lrc.length) {
+        lCur.textContent = '这首歌还没配歌词';
+        lCur.classList.add('dim');
+        lNext.textContent = '';
+        lNext.classList.add('nolyr');
+        return;
+      }
+      const i = lineIdxAt(cur);
+      const curL = i >= 0 ? lrc[i] : null;
+      const nextL = i + 1 < lrc.length ? lrc[i + 1] : null;
+      lCur.textContent = curL ? curL.s : lrc[0].s;
+      lCur.classList.toggle('dim', !curL);
+      lNext.textContent = curL ? (nextL ? nextL.s : '') : '';
+    }
+    function tick() {
+      const dur = isFinite(audio.duration) ? audio.duration : 0;
+      const cur = audio.currentTime || 0;
+      const p = dur ? Math.min(1, cur / dur) : 0;
+      const w = (p * 100).toFixed(3) + '%';
+      barFill.style.width = w;
+      barDot.style.left = w;
+      lineEl.style.width = w;
+      tCur.textContent = fmtT(cur);
+      tDur.textContent = dur ? fmtT(dur) : '--:--';
+      paintLyric(cur);
+      ppBtn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+    }
+
+    audio.addEventListener('timeupdate', tick);
+    audio.addEventListener('loadedmetadata', tick);
+    audio.addEventListener('durationchange', tick);
+    audio.addEventListener('play', tick);
+    audio.addEventListener('pause', tick);
+
+    /* 拖动进度 */
+    let seeking = false;
+    function seekTo(ev) {
+      if (!isFinite(audio.duration) || !audio.duration) return;
+      const r = barEl.getBoundingClientRect();
+      const p = Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
+      audio.currentTime = p * audio.duration;
+      tick();
+    }
+    barEl.addEventListener('pointerdown', (e) => {
+      seeking = true;
+      try { barEl.setPointerCapture(e.pointerId); } catch (e2) { }
+      seekTo(e);
+    });
+    barEl.addEventListener('pointermove', (e) => { if (seeking) seekTo(e); });
+    barEl.addEventListener('pointerup', () => { seeking = false; });
+    barEl.addEventListener('pointercancel', () => { seeking = false; });
+
+    function openPop(v) {
+      if (v) placePop();
+      pop.classList.toggle('open', !!v);
+      box.classList.toggle('open', !!v);
+      if (v) tick();
+    }
+
+    /* 面板按视口定位：右边缘对齐胶囊，顶端贴导航条下方 */
+    function placePop() {
+      const r = box.getBoundingClientRect();
+      const vw = window.innerWidth || document.documentElement.clientWidth;
+      const w = Math.min(vw < 760 ? vw - 20 : 340, 360);
+      pop.style.width = w + 'px';
+      let left = r.right - w;
+      left = Math.max(10, Math.min(vw - w - 10, left));
+      pop.style.left = Math.round(left) + 'px';
+      pop.style.top = Math.round(r.bottom + 12) + 'px';
+      pop.style.setProperty('--arrow-x', Math.round(r.left + r.width / 2 - left) + 'px');
+    }
+    window.addEventListener('resize', () => { if (pop.classList.contains('open')) placePop(); });
+    window.addEventListener('scroll', () => { if (pop.classList.contains('open')) placePop(); }, { passive: true });
+
+    /* 音量：40% → 70% → 0 → 40% 循环 */
+    let volPct = Math.round(vol * 100);
+    function paintVol() {
+      const eff = audio.muted ? 0 : volPct;
+      volBtn.textContent = eff ? ('音量 ' + eff + '%') : '已静音';
+      volBtn.style.opacity = eff ? '1' : '.55';
+    }
+    volBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (audio.muted || !volPct) { audio.muted = false; volPct = Math.round(vol * 100) || 40; }
+      else if (volPct < 55) volPct = Math.round(vol * 100) > 55 ? Math.round(vol * 100) : 70;
+      else volPct = 0;
+      audio.volume = Math.max(0, Math.min(1, volPct / 100));
+      paintVol();
+    });
+
+    /* 校准：点一句就对上，多句可分段对齐 */
+    calBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!listEl.hidden) {
+        listEl.hidden = true;
+        calBtn.classList.remove('on');
+        return;
+      }
+      if (!lrc.length) {
+        lCur.textContent = '这首歌还没配歌词';
+        return;
+      }
+      listEl.hidden = false;
+      calBtn.classList.add('on');
+      listEl.innerHTML = '';
+      const tip = document.createElement('p');
+      tip.textContent = '播放到哪一句，就点哪一句；点一下即可对上（可分多次）';
+      listEl.appendChild(tip);
+      const rst = document.createElement('button');
+      rst.type = 'button';
+      rst.innerHTML = '<s>重置</s>恢复默认时间轴';
+      rst.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        anchors = [];
+        try { localStorage.removeItem('bgm_anchors'); } catch (e2) { }
+        listEl.hidden = true;
+        calBtn.classList.remove('on');
+        tick();
+      });
+      listEl.appendChild(rst);
+      lrc.forEach((L, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.innerHTML = '<s>' + fmtT(L.t) + '</s>' + esc(L.s);
+        b.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          anchors = anchors.filter((a) => a && a.i !== idx).concat([{ i: idx, off: (audio.currentTime || 0) - L.t }]);
+          anchors.sort((a, b2) => a.i - b2.i);
+          try { localStorage.setItem('bgm_anchors', JSON.stringify(anchors)); } catch (e2) { }
+          listEl.hidden = true;
+          calBtn.classList.remove('on');
+          tick();
+          if (window.__toast) window.__toast('歌词已对齐到这一句');
+        });
+        listEl.appendChild(b);
+      });
+      /* 列表打开时把当前行滚到眼前 */
+      const iNow = lineIdxAt(audio.currentTime || 0);
+      if (iNow > 0 && listEl.children[iNow + 2]) {
+        listEl.scrollTop = Math.max(0, listEl.children[iNow + 2].offsetTop - 26);
+      }
+    });
+
     main.addEventListener('click', () => {
-      if (playing) return pause();
       try { localStorage.removeItem('bgm_off'); } catch (e) { }
+      const wasOff = box.classList.contains('off');
       box.classList.remove('off');
-      /* 用户亲手点＝一次手势，直接把声音放出来 */
+      if (!playing) {
+        /* 用户亲手点＝一次手势，直接把声音放出来 */
+        audio.muted = false;
+        audio.volume = 0;
+        play();
+        openPop(true);
+        return;
+      }
+      openPop(!box.classList.contains('open') || wasOff);
+    });
+    ppBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (playing) return pause();
       audio.muted = false;
       audio.volume = 0;
       play();
     });
+    /* 点面板以外的地方就收起来，别一直悬在正文上 */
+    document.addEventListener('click', (e) => {
+      if (!pop.classList.contains('open')) return;
+      if (pop.contains(e.target) || box.contains(e.target)) return;
+      openPop(false);
+    });
     box.querySelector('.bgm-x').addEventListener('click', (e) => {
       e.stopPropagation();
       pause();
+      openPop(false);
       try { localStorage.setItem('bgm_off', '1'); } catch (e2) { }
       box.classList.add('off');
     });
+    paintVol();
 
     if (m.on !== false && !off) {
       /* 有进入封面时，别急着自动播——等封面上那一次真实点击，一次就够 */

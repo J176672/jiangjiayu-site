@@ -388,13 +388,6 @@ a{color:inherit;text-decoration:none}
 }
 @media (max-width:760px){
   .nav-burger{display:block}
-  .nav-links{
-    position:fixed;inset:0;z-index:-1;flex-direction:column;justify-content:center;gap:26px;
-    background:rgba(4,8,14,.97);backdrop-filter:blur(18px);
-    opacity:0;visibility:hidden;transition:opacity .5s var(--ease),visibility .5s;
-  }
-  .nav.open .nav-links{opacity:1;visibility:visible;z-index:29}
-  .nav-links a{font-family:var(--serif);font-size:24px;letter-spacing:.3em;color:var(--ink)}
   .nav.solid{padding-top:20px;padding-bottom:20px}
   .hero{min-height:96svh;padding-bottom:80px}
   .hero-name{font-size:clamp(44px,15vw,72px);letter-spacing:.08em}
@@ -509,15 +502,46 @@ a{color:inherit;text-decoration:none}
 .lb-fig>video{max-width:100%;max-height:76vh;width:auto;height:auto;border-radius:2px;background:#000;box-shadow:0 40px 90px rgba(0,0,0,.7)}
 .lb-fig>video[hidden],.lb-fig>img[hidden]{display:none}
 
+/* 手机端目录：从导航条下方落下一张紧凑卡片，不再整屏盖住页面 */
 @media (max-width:760px){
-  .nav-links .nav-drop{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%}
+  .nav-links{
+    position:fixed;z-index:31;
+    left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);
+    display:block;padding:6px;
+    background:rgba(7,13,21,.975);
+    -webkit-backdrop-filter:blur(22px) saturate(1.1);backdrop-filter:blur(22px) saturate(1.1);
+    border:1px solid rgba(223,234,255,.14);border-radius:14px;
+    box-shadow:0 26px 64px rgba(0,0,0,.66);
+    max-height:min(72svh,520px);overflow:auto;overscroll-behavior:contain;
+    opacity:0;visibility:hidden;transform:translateY(-10px) scale(.986);transform-origin:top right;
+    transition:opacity .3s var(--ease),transform .34s var(--ease),visibility .34s;
+  }
+  .nav.open .nav-links{opacity:1;visibility:visible;transform:none}
+  .nav-links a{
+    display:block;font-family:var(--sans,inherit);font-size:15px;letter-spacing:.1em;
+    color:var(--ink);padding:11px 14px;border-radius:10px;transition:background .25s,color .25s;
+  }
+  .nav-links a::after{display:none}
+  .nav-links a:hover,.nav-links a.on{background:rgba(223,234,255,.07);color:var(--ink)}
+  .nav-links .nav-drop{display:block;width:auto}
   .nav-sub{
     position:static;transform:none;opacity:1;visibility:visible;
     background:none;border:0;box-shadow:none;backdrop-filter:none;
-    padding:0;min-width:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 20px;
+    padding:0 0 4px;min-width:0;display:block;max-height:none;overflow:visible;
   }
-  .nav-sub a{font-family:var(--serif);font-size:15px;letter-spacing:.18em;padding:3px 0;color:var(--dim)}
-  .nav-sub a.all{display:none}
+  .nav-sub a{
+    font-size:13px;letter-spacing:.06em;padding:9px 14px 9px 28px;color:rgba(223,234,255,.6);border-radius:9px;
+  }
+  .nav-sub a::before{
+    content:"";position:absolute;left:16px;top:50%;width:5px;height:1px;margin-top:-.5px;
+    background:rgba(223,234,255,.26);
+  }
+  .nav-sub a{position:relative}
+  .nav-sub a.all{
+    font-size:10px;letter-spacing:.24em;color:rgba(223,234,255,.34);
+    margin:0;padding:10px 14px 2px;border-bottom:0;
+  }
+  .nav-sub a.all::before{display:none}
   .caret{display:none}
   .pcard,.pcard:nth-child(even){grid-template-columns:1fr;gap:14px}
   .pcard:nth-child(even) .pmedia{order:0}
@@ -531,6 +555,7 @@ a{color:inherit;text-decoration:none}
 /* ---------- 右下角背景音乐胶囊 ---------- */
 /* 音乐播放器：贴在导航条里，不再浮在页面上遮正文 */
 .bgm{
+  position:relative;
   display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;
   padding:5px 5px 5px 11px;border:1px solid rgba(207,227,244,.13);border-radius:999px;
   background:rgba(9,13,19,.34);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
@@ -565,6 +590,97 @@ a{color:inherit;text-decoration:none}
   .bgm-t{display:none}
   .bgm-note{display:none!important}
   .bgm-x{width:18px;height:18px}
+}
+
+/* ---- 胶囊底部那条细进度线：收起时也能看见播到哪 ---- */
+.bgm-line{
+  position:absolute;left:11px;right:11px;bottom:2px;height:1px;border-radius:1px;
+  background:rgba(207,227,244,.14);overflow:hidden;pointer-events:none;
+}
+.bgm-line i{display:block;height:100%;width:0;background:rgba(207,227,244,.75)}
+.bgm.off .bgm-line{display:none}
+
+/* ---- 展开面板：进度 + 时间 + 歌词，挂在 body 上做 fixed，贴导航条下方，不压正文 ---- */
+.bgm-pop{
+  position:fixed;z-index:60;width:322px;left:0;top:0;
+  padding:14px 15px 12px;border-radius:13px;
+  background:rgba(6,11,18,.975);
+  -webkit-backdrop-filter:blur(24px) saturate(1.15);backdrop-filter:blur(24px) saturate(1.15);
+  border:1px solid rgba(223,234,255,.14);
+  box-shadow:0 26px 62px rgba(0,0,0,.66),0 0 0 1px rgba(0,0,0,.3);
+  opacity:0;visibility:hidden;transform:translateY(-8px);
+  transition:opacity .28s var(--ease),transform .3s var(--ease),visibility .3s;
+  text-align:left;
+}
+.bgm-pop.open{opacity:1;visibility:visible;transform:none}
+.bgm-pop::before{
+  content:"";position:absolute;left:var(--arrow-x,22px);top:-5px;width:9px;height:9px;margin-left:-4.5px;
+  background:rgba(6,11,18,.975);border-left:1px solid rgba(223,234,255,.14);
+  border-top:1px solid rgba(223,234,255,.14);transform:rotate(45deg);
+}
+
+.bgm-lyr{min-height:56px;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;margin-bottom:10px}
+.bgm-lyr b{
+  font-family:var(--serif);font-weight:400;font-size:15.5px;line-height:1.55;letter-spacing:.04em;
+  color:rgba(238,246,255,.97);transition:color .3s,opacity .3s;
+  min-height:1.55em;
+}
+.bgm-lyr b.dim{color:rgba(207,227,244,.45)}
+.bgm-lyr em{font-style:normal;font-size:12px;line-height:1.5;color:rgba(207,227,244,.38);letter-spacing:.02em;min-height:1.5em}
+.bgm-lyr em.nolyr{color:rgba(207,227,244,.3);font-size:11.5px;letter-spacing:.06em}
+
+.bgm-bar{position:relative;height:18px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.bgm-bar::before{content:"";position:absolute;left:0;right:0;height:2px;border-radius:2px;background:rgba(207,227,244,.15)}
+.bgm-bar i{position:relative;height:2px;width:0;border-radius:2px;background:linear-gradient(90deg,rgba(150,196,240,.6),rgba(238,246,255,.98))}
+.bgm-bar u{
+  position:absolute;top:50%;left:0;width:8px;height:8px;border-radius:50%;background:#eef6ff;
+  transform:translate(-50%,-50%);box-shadow:0 0 10px rgba(140,190,245,.75);
+  opacity:0;transition:opacity .25s;
+}
+.bgm-bar:hover u,.bgm-pop.open .bgm-bar u{opacity:1}
+
+.bgm-row{
+  display:flex;justify-content:space-between;margin-top:5px;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:rgba(207,227,244,.5);
+}
+
+.bgm-tools{display:flex;align-items:center;gap:7px;margin-top:9px;padding-top:9px;border-top:1px solid rgba(223,234,255,.08)}
+.bgm-ib{
+  width:25px;height:25px;border-radius:50%;border:1px solid rgba(207,227,244,.16);background:transparent;
+  color:rgba(207,227,244,.86);cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:.28s;padding:0;
+}
+.bgm-ib:hover{background:rgba(207,227,244,.1);color:#fff;border-color:rgba(207,227,244,.3)}
+.bgm-ib svg{width:9px;height:9px;fill:currentColor;display:block}
+.bgm-ib.wide{width:auto;padding:0 9px;border-radius:999px;font-size:10.5px;letter-spacing:.1em}
+.bgm-cal{
+  margin-left:auto;border:0;background:none;cursor:pointer;padding:5px 7px;border-radius:7px;
+  font-size:10.5px;letter-spacing:.1em;color:rgba(207,227,244,.46);transition:.25s;
+}
+.bgm-cal:hover{color:#eef6ff;background:rgba(207,227,244,.09)}
+.bgm-cal.on{color:#0a1017;background:rgba(207,227,244,.86)}
+
+/* 校准：列出所有歌词行，点一句就对上 */
+.bgm-list{max-height:186px;overflow:auto;margin-top:9px;padding-top:8px;border-top:1px solid rgba(223,234,255,.08)}
+.bgm-list p{
+  position:sticky;top:0;z-index:1;margin:0 0 6px;padding:1px 0 6px;
+  font-size:10.5px;letter-spacing:.08em;color:rgba(207,227,244,.4);
+  background:rgba(6,11,18,.97);
+}
+.bgm-list button{
+  display:block;width:100%;text-align:left;border:0;background:none;cursor:pointer;
+  padding:7px 8px;border-radius:7px;font-family:var(--serif);font-size:13px;letter-spacing:.03em;
+  color:rgba(223,234,255,.72);transition:.2s;
+}
+.bgm-list button:hover{background:rgba(207,227,244,.1);color:#eef6ff}
+.bgm-list button s{font-family:var(--mono);font-size:9.5px;color:rgba(207,227,244,.34);text-decoration:none;margin-right:8px}
+
+@media (max-width:760px){
+  .bgm-pop{border-radius:14px}
+  .bgm-pop::before{display:none}
+  .bgm-lyr b{font-size:15px}
+  .bgm-lyr{min-height:52px}
+  .bgm-list{max-height:200px}
 }
 
 /* 静音兜底态：浏览器只允许静音自动播放时，提示一点就有声 */
