@@ -68,7 +68,7 @@
         <label class="fl wide"><span>一句话身份</span><input id="f_role" maxlength="60"></label>
         <label class="fl wide"><span>首屏介绍</span><textarea id="f_tagline" rows="3" maxlength="200"></textarea></label>
         <label class="fl"><span>所在地</span><input id="f_location" maxlength="30"></label>
-        <label class="fl"><span>起始年份</span><input id="f_since" maxlength="8"></label>
+        <label class="fl"><span>生日</span><input id="f_since" type="date"></label>
         <label class="fl"><span>邮箱</span><input id="f_email" maxlength="80"></label>
         <label class="fl"><span>微信</span><input id="f_wechat" maxlength="40"></label>
         <label class="fl wide"><span>关于我（一段一行）</span><textarea id="f_about" rows="7"></textarea></label>
@@ -153,11 +153,6 @@
           <div class="catchips" id="catChips"></div>
           <input class="catnew" id="catNew" maxlength="20" placeholder="新分类名">
           <button class="btn-ghost catsm" id="catAdd">添加</button>
-        </div>
-        <div class="catrow">
-          <span class="catlab">上传到</span>
-          <select class="catsel" id="upCat"></select>
-          <span class="catnote">选文件时先按这个分类入队，进入队列后每一行还能单独改</span>
         </div>
       </div>
       <div class="photo-list" id="photoList"></div>

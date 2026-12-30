@@ -42,7 +42,10 @@
     site = s || {};
     F.forEach(k => {
       const el = $('#f_' + k); if (!el) return;
-      el.value = k === 'about' ? (Array.isArray(s[k]) ? s[k].join('\n') : (s[k] || '')) : (s[k] || '');
+      let v = k === 'about' ? (Array.isArray(s[k]) ? s[k].join('\n') : (s[k] || '')) : (s[k] || '');
+      /* 生日是日期框：老数据只有 4 位年份（不是生日），不硬凑日期，留空让人自己选 */
+      if (k === 'since' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) v = '';
+      el.value = v;
     });
   }
   function collectSite() {
@@ -50,6 +53,8 @@
     F.forEach(k => {
       const el = $('#f_' + k); if (!el) return;
       o[k] = k === 'about' ? el.value.split(/\n+/).map(x => x.trim()).filter(Boolean) : el.value.trim();
+      /* 生日留空时不要清掉已有值（老数据是 4 位年份） */
+      if (k === 'since' && !o[k]) o[k] = (site && site.since) || '';
     });
     return o;
   }
@@ -132,13 +137,6 @@
             + '<i class="cn">' + n + '</i><b class="cx" title="删除这个分类">×</b></span>';
         }).join('')
         : '<span class="cempty">还没有分类，右边写个名字点「添加」</span>';
-    }
-    const sel = $('#upCat');
-    if (sel) {
-      const cur = sel.value;
-      sel.innerHTML = '<option value="">未分类</option>' + cats.map(c =>
-        '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
-      sel.value = (cur && cats.indexOf(cur) >= 0) ? cur : '';
     }
     /* 待上传队列里的「统一归到」也跟着分类表走，别留下已经不存在的分类 */
     const qsel = $('#qCat');
@@ -449,7 +447,7 @@
 
   const MAXV = 20 * 1024 * 1024;
 
-  function upCat() { const el = $('#upCat'); return el ? el.value : ''; }
+  /* 新入队的文件默认落「未分类」，整批要在队列里的「统一归到」定分类 */
 
   /* ---------- 待上传队列：一次多选照片+视频，先归类、再统一上传 ---------- */
   const Q = [];
@@ -501,7 +499,7 @@
     if (!ok.length) { toast('只收图片或视频，别的类型没加进来', true); return; }
     const skipEl = $('#qSkip');
     if (skipEl) skipEl.textContent = ok.length < arr.length ? ('另有 ' + (arr.length - ok.length) + ' 个不是图片/视频，已跳过') : '';
-    const cat = upCat();
+    const cat = '';
     ok.forEach(f => Q.push({ f: f, cat: cat, ok: false, bad: false }));
     renderQueue();
     const box = $('#qbox');

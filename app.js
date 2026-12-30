@@ -341,7 +341,17 @@
     set('siteEn', site.en); set('navEn', site.en);
     set('siteRole', site.role); set('siteTagline', site.tagline);
     set('siteLoc', site.location); set('metaLoc', site.location);
-    set('siteSince', site.since); set('metaSince', site.since);
+    /* since 现在存生日：首屏那串竖字只取年份，元信息显示 2001.05.25；没填全日期就不显示生日这一行 */
+    const bd = String(site.since || '');
+    const by = (bd.match(/^(\d{4})/) || [])[1] || bd;
+    const bmd = bd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    set('siteSince', by);
+    if (bmd) {
+      set('metaSince', bmd[1] + '.' + bmd[2] + '.' + bmd[3]);
+    } else {
+      const row = document.getElementById('metaSince');
+      if (row && row.parentElement) row.parentElement.style.display = 'none';
+    }
     set('metaWx', site.wechat); set('wxTxt', site.wechat);
     set('siteFooter', site.footer); set('footName', site.name);
     set('metaSign', site.signature);
