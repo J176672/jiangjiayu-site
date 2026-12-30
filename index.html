@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#04080e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='13' r='7' fill='%23eaf1fa'/%3E%3Cpath d='M2 24c4-3 7-3 11 0s7 3 11 0 4-2 6 0' stroke='%236c7f96' fill='none' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
-<!-- build: 2026-12-30T06:08:25.949Z -->
+<!-- build: 2026-12-30T06:29:31.015Z -->
 </head>
 <body>
 <div class="grain" aria-hidden="true"></div>
@@ -38,19 +38,26 @@
     <canvas id="sky" aria-hidden="true"></canvas>
     <div class="hero-fade" aria-hidden="true"></div>
 
-    <div class="hero-inner">
-      <p class="eyebrow" data-run><span class="hair-l"></span><span id="siteLoc">广东 · 惠州</span></p>
-      <h1 class="hero-name" id="siteName" data-run>江家宇</h1>
-      <div class="hero-rule" data-run><span class="r-l"></span><span class="r-t" id="siteEn">JIANG JIAYU</span><span class="r-r"></span></div>
-      <p class="hero-role" id="siteRole" data-run>在惠州，做点自己的事</p>
-      <p class="hero-tag" id="siteTagline" data-run></p>
-      <div class="hero-acts" data-run>
-        <a class="btn" href="#gallery"><span>看相册</span><i aria-hidden="true"></i></a>
-        <a class="btn ghost" href="#contact"><span>说句话</span></a>
+    <div class="hero-big">
+      <p class="hb-en" data-run><span>Shaping</span><span>the invisible.</span></p>
+      <div class="hb-meta">
+        <p class="hb-cn" id="siteTagline" data-run>深夜的海，一点一点发光。</p>
+        <p class="hb-sign" data-run>
+          <b id="siteName">江家宇</b><i class="hb-dot" aria-hidden="true"></i>
+          <em id="siteLoc">广东 · 惠州</em>
+        </p>
+        <p class="hb-role" id="siteRole" data-run>在惠州，做点自己的事</p>
       </div>
     </div>
 
-    <div class="hero-side" aria-hidden="true"><span>NIGHT&nbsp;SEA</span><i></i><span id="siteSince">2026</span></div>
+    <div class="hero-explore" data-run>
+      <p class="he-t"><span>EXPLORE</span><em id="siteSince">2026</em></p>
+      <a href="#gallery">相册<i aria-hidden="true"></i></a>
+      <a href="#projects">项目<i aria-hidden="true"></i></a>
+      <a href="#notes">手记<i aria-hidden="true"></i></a>
+      <a href="#contact">联系<i aria-hidden="true"></i></a>
+    </div>
+
     <a class="scroll-cue" href="#about" aria-label="向下"><span>SCROLL</span><i></i></a>
   </section>
 
@@ -72,17 +79,22 @@
     </div>
   </section>
 
-  <!-- ========== 相册 ========== -->
-  <section id="gallery" class="sec">
+  <!-- ========== 相册：环绕中心旋转浏览 ========== -->
+  <section id="gallery" class="sec sec-gallery">
     <div class="rail"><span>02</span><em>GALLERY</em></div>
     <div class="sec-inner">
       <div class="sec-head">
-        <h2>相册</h2>
+        <h2>相册<em class="h2-en">Gallery</em></h2>
         <p class="sub"><span id="gCount">0</span> 个 · 照片与短片</p>
-        <p class="hint">点击看大图 / 播放</p>
+        <p class="hint">拖动旋转 · 点击看大图</p>
       </div>
       <div class="gcats" id="gCats" hidden></div>
-      <div class="masonry" id="masonry"></div>
+    </div>
+    <div class="orbit" id="orbit">
+      <div class="orbit-veil" aria-hidden="true"></div>
+      <div class="orbit-stage" id="orbitStage"></div>
+      <div class="orbit-floor" aria-hidden="true"></div>
+      <p class="orbit-cue" aria-hidden="true">拖 动 旋 转</p>
     </div>
   </section>
 
