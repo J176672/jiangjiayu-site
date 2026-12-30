@@ -236,17 +236,17 @@ a{color:inherit;text-decoration:none}
   color:#8fa4bd;letter-spacing:.06em;padding:0 12px;font-size:11.5px;
 }
 .gcat.lockbtn:hover{color:#e9f3ff;background:rgba(18,42,68,.5)}
-.masonry{display:flex;align-items:flex-start;gap:18px}
-.mz-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px}
+.masonry{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+.masonry.solo{grid-template-columns:minmax(0,440px)}
 .ph{
-  position:relative;width:100%;margin:0;overflow:hidden;border-radius:2px;
+  position:relative;width:100%;margin:0;overflow:hidden;border-radius:2px;aspect-ratio:4/5;min-height:0;
   background:#0a1727;cursor:zoom-in;
   opacity:0;transform:translateY(20px);transition:opacity .9s var(--ease),transform .9s var(--ease);
 }
 .ph.on{opacity:1;transform:none}
 .ph::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 1px rgba(223,234,255,.06);pointer-events:none}
 .ph img{
-  width:100%;height:auto;object-fit:cover;
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
   filter:brightness(.93) saturate(.9) contrast(1.02);transform:scale(1.001);
   transition:transform 1.4s var(--ease),filter .7s var(--ease);
 }
@@ -795,4 +795,26 @@ body.entry-on{overflow:hidden}
 @media (max-width:520px){
   .priv-card{padding:30px 22px 22px}
   .priv-card h3{font-size:24px}
+}
+
+/* ---------- 相册：紧凑宫格（照片多了也不再一条长龙往下滑） ---------- */
+@media (min-width:640px){
+  .masonry{grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+}
+@media (min-width:1080px){
+  .masonry{grid-template-columns:repeat(5,minmax(0,1fr));gap:15px}
+}
+.masonry.solo{grid-template-columns:minmax(0,440px)}
+@media (max-width:760px){
+  /* 分类条改成一行横向滑动，省出一整行高度 */
+  .gcats{flex-wrap:nowrap;overflow-x:auto;margin:-2px 0 18px;padding-bottom:2px;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .gcats::-webkit-scrollbar{display:none}
+  .gcat{flex:0 0 auto}
+  /* 小格子上不再常显标题，点开灯箱看标题与日期，画面更干净 */
+  .ph .ov{opacity:0;padding:10px}
+  .ph .ov b{font-size:11.5px;line-height:1.5}
+  .ph .no{opacity:0}
+  .ph .glink{top:6px;right:6px;padding:3px 7px;font-size:9.5px}
+
 }

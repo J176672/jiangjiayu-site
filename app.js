@@ -433,40 +433,23 @@
     return (p.h || 1250) / (p.w || 1000);
   }
 
-  /* 按“最短列优先”分列，避免出现空洞；改版只重排，不重读数据 */
-  let mzCols = 0;
-  /* 筛选后只剩一两张时，列数跟着内容收，别把图挤在左边留一大片空 */
-  function colCount() {
-    const base = window.innerWidth >= 1080 ? 3 : 2;
-    return Math.min(base, Math.max(1, photos.length));
-  }
+  /* 紧凑宫格：列数交给 CSS（手机 3 列 / 平板 4 列 / 桌面 5 列），
+     每格统一 4:5 裁切，照片再多也只是一屏多一点的网格，不用一路往下滑 */
+  let mzCount = -1;
   function buildGallery() {
     const box = $('#masonry');
     if (!box) return;
     if (!photos.length) {
+      box.className = 'masonry';
       box.innerHTML = '<p class="gempty">' + (filter.type === 'priv'
         ? '私密相册还是空的：后台上传照片时勾上「私密」，就会放到这里。'
         : '这一类里还没有内容。') + '</p>';
-      mzCols = 0;
+      mzCount = 0;
       return;
     }
-    const n = colCount();
-    mzCols = n;
-    /* 只有一张时别把图拉成整屏宽，收窄到看着舒服的宽度 */
-    const solo = n === 1 && window.innerWidth >= 760;
-    box.style.maxWidth = solo ? '620px' : '';
-    const gap = window.innerWidth < 620 ? 10 : (window.innerWidth < 1080 ? 14 : 18);
-    box.style.gap = gap + 'px';
-    const cw = (box.clientWidth - gap * (n - 1)) / n;
-    const cols = Array.from({ length: n }, () => []);
-    const hs = new Array(n).fill(0);
-    photos.forEach((p, i) => {
-      let k = 0;
-      for (let j = 1; j < n; j++) if (hs[j] < hs[k] - 0.5) k = j;
-      hs[k] += cw * aspect(p) + gap;
-      cols[k].push({ p, i });
-    });
-    box.innerHTML = cols.map(c => '<div class="mz-col">' + c.map(o => cardHTML(o.p, o.i)).join('') + '</div>').join('');
+    mzCount = photos.length;
+    box.className = 'masonry' + (photos.length === 1 ? ' solo' : '');
+    box.innerHTML = photos.map((p, i) => cardHTML(p, i)).join('');
     hydratePriv(box);
 
     const io = new IntersectionObserver((es) => {
@@ -568,8 +551,8 @@
   }
 
   function layoutMasonry() {
-    const n = photos.length ? colCount() : 0;
-    if (n !== mzCols) buildGallery();
+    /* 列数现在由 CSS 断点决定，只在张数变了（切分类、重新载入）时重建 */
+    if (photos.length !== mzCount) buildGallery();
   }
 
   /* ---------- 私密相册：密码换凭证，凭证换签名直链 ----------
