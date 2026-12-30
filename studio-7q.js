@@ -202,13 +202,18 @@
     const val = inp.type === 'checkbox' ? !!inp.checked : inp.value;
     p[inp.dataset.k] = val;
     try {
+      /* 私密不是改个标记：文件要真的搬进 COS 私有区，公开地址才算失效 */
+      if (inp.dataset.k === 'priv') {
+        state(val ? '正在搬进私有区…' : '正在搬回公开区…');
+        const d = await api(val ? '/api/admin/photo/privatize' : '/api/admin/photo/unprivatize', { id });
+        photos = d.photos; renderPhotos(); renderCats();
+        state('已保存 ✓', 'ok');
+        toast(val ? '已设为私密：文件已搬进私有区，原来的公开地址失效了' : '已取消私密：文件已回到公开区');
+        return;
+      }
       await api('/api/admin/photo/save', { id, [inp.dataset.k]: val });
       state('已保存 ✓', 'ok');
       if (inp.dataset.k === 'cat') { renderCats(); toast(inp.value ? '已归到「' + inp.value + '」' : '已设为未分类'); }
-      if (inp.dataset.k === 'priv') {
-        const lab = inp.closest('.pvt'); if (lab) lab.classList.toggle('on', !!val);
-        toast(val ? '已设为私密，相册里要密码才能看' : '已取消私密，回到公开相册');
-      }
     } catch (err) { state('保存失败', 'err'); toast(err.message, true); }
   });
 

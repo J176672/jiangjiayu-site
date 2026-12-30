@@ -339,16 +339,34 @@
 
   function cardHTML(p, i) {
     const isV = p.type === 'video';
+    /* 私密且存在 COS 私有区的对象：先不写死地址，等解锁换到签名再填，否则匿名拿到的只是 403 */
+    const needSign = !!(p && p.priv && /^https?:\/\//.test(String(p.f || '')));
+    const pf = needSign ? ` data-pf="${esc(p.f)}"` : '';
     const media = isV
-      ? `<video class="ph-vid" src="${esc(mediaURL(p))}" preload="metadata" muted playsinline></video><span class="play" aria-hidden="true"><i></i></span>`
-      : `<img src="${esc(mediaURL(p))}" width="${p.w || 1000}" height="${p.h || 1250}"
+      ? `<video class="ph-vid"${needSign ? '' : ` src="${esc(mediaURL(p))}"`}${pf} preload="metadata" muted playsinline></video><span class="play" aria-hidden="true"><i></i></span>`
+      : `<img src="${needSign ? PRIV_BLANK : esc(mediaURL(p))}"${pf} width="${p.w || 1000}" height="${p.h || 1250}"
              alt="${esc(p.title || '')}" loading="${i < 5 ? 'eager' : 'lazy'}" decoding="async">`;
     return `
-      <figure class="ph${isV ? ' is-vid' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || (isV ? '短片' : '照片'))}">
+      <figure class="ph${isV ? ' is-vid' : ''}${needSign ? ' wait' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || (isV ? '短片' : '照片'))}">
         ${media}
         <span class="no">${String(i + 1).padStart(2, '0')}</span>
         <div class="ov"><b>${esc(p.title || '')}</b><em>${esc(p.date || '')}</em></div>
       </figure>`;
+  }
+
+  /* 把带 data-pf 的私密媒体换成签名直链 */
+  function hydratePriv(root) {
+    if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-pf]'), function (el) {
+      var f = el.getAttribute('data-pf');
+      privSignOne(f).then(function (u) {
+        if (!u) { el.removeAttribute('data-pf'); return; }
+        el.setAttribute('src', u);
+        if (el.tagName === 'VIDEO') { try { el.load(); } catch (e) { } }
+        el.removeAttribute('data-pf');
+        var ph = el.closest('.ph'); if (ph) { ph.classList.remove('wait'); ph.classList.add('ready'); }
+      });
+    });
   }
 
   /* 视频在瀑布流里按 16:9 估算高度，避免排出来一列特别长 */
@@ -391,6 +409,7 @@
       cols[k].push({ p, i });
     });
     box.innerHTML = cols.map(c => '<div class="mz-col">' + c.map(o => cardHTML(o.p, o.i)).join('') + '</div>').join('');
+    hydratePriv(box);
 
     const io = new IntersectionObserver((es) => {
       es.forEach((e) => {
@@ -487,35 +506,32 @@
     if (n !== mzCols) buildGallery();
   }
 
-  /* ---------- 私密相册：密码解锁，解锁只在本次会话有效 ----------
-     源码里不存明文密码：只存 PBKDF2 派生值，比对在浏览器本地完成。 */
-  var PRIV_SALT = 'jjpv:2026:jiangjiayu';
-  var PRIV_ITER = 150000;
-  var PRIV_HASH = 'f23d061c9f245b2239f96b98a9e5b3313fa6f9017715d534267214157279b082';
+  /* ---------- 私密相册：密码换凭证，凭证换签名直链 ----------
+     密码与派生值都不在源码里：校验交给服务端，前端只拿一个 10 分钟的临时凭证。
+     COS 上私密对象是私有读，没有签名的人拿到路径也只是 403。 */
+  var PRIV_BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   var privBusy = false;
+  var privSignCache = {};
 
-  function privUnlocked() {
-    try { return sessionStorage.getItem('jj_priv') === '1'; } catch (e) { return false; }
-  }
-  function privSet(on) {
-    try { on ? sessionStorage.setItem('jj_priv', '1') : sessionStorage.removeItem('jj_priv'); } catch (e) { }
-  }
+  function privTokGet() { try { return sessionStorage.getItem('jj_privtok') || ''; } catch (e) { return ''; } }
+  function privTokSet(v) { try { v ? sessionStorage.setItem('jj_privtok', v) : sessionStorage.removeItem('jj_privtok'); } catch (e) { } }
+  function privUnlocked() { return !!privTokGet(); }
+  function privSet(on) { if (!on) { privTokSet(''); privSignCache = {}; } }
 
-  function privKey(pwd) {
-    if (!(window.crypto && window.crypto.subtle)) {
-      return Promise.reject(new Error('这个地址不支持密码校验，请用 https 或本机 127.0.0.1 打开'));
-    }
-    var enc = new TextEncoder();
-    return window.crypto.subtle.importKey('raw', enc.encode(pwd), 'PBKDF2', false, ['deriveBits'])
-      .then(function (k) {
-        return window.crypto.subtle.deriveBits(
-          { name: 'PBKDF2', salt: enc.encode(PRIV_SALT), iterations: PRIV_ITER, hash: 'SHA-256' }, k, 256);
+  function privSignOne(f) {
+    var tk = privTokGet();
+    if (!tk) return Promise.resolve('');
+    var now = Date.now();
+    var c = privSignCache[f];
+    if (c && c.exp > now + 60000) return Promise.resolve(c.url);
+    return fetch('/api/priv/sign?token=' + encodeURIComponent(tk) + '&f=' + encodeURIComponent(f))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) return '';
+        privSignCache[f] = { url: d.url, exp: now + (d.ttl || 600) * 1000 };
+        return d.url;
       })
-      .then(function (bits) {
-        return Array.prototype.map.call(new Uint8Array(bits), function (b) {
-          return ('0' + b.toString(16)).slice(-2);
-        }).join('');
-      });
+      .catch(function () { return ''; });
   }
 
   function privBox() {
@@ -580,24 +596,29 @@
     privBusy = true;
     if (btn) { btn.disabled = true; btn.textContent = '校验中…'; }
     privShowErr('');
-    privKey(v).then(function (h) {
-      privBusy = false;
-      if (btn) { btn.disabled = false; btn.textContent = '进入'; }
-      if (h === PRIV_HASH) {
-        privSet(true);
+    var done = function () { privBusy = false; if (btn) { btn.disabled = false; btn.textContent = '进入'; } };
+    fetch('/api/priv/unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pwd: v })
+    }).then(function (r) {
+      return r.json().then(function (d) { return { status: r.status, d: d }; }, function () { return { status: r.status, d: null }; });
+    }).then(function (x) {
+      done();
+      if (x.d && x.d.ok && x.d.token) {
+        privTokSet(x.d.token);
         privClose();
         filter = { type: 'priv', cat: '' };
         applyFilter();
         var g = $('#gallery');
         if (g) g.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       } else {
-        privShowErr('密码不对，再试一次');
+        privShowErr((x.d && x.d.msg) || '密码不对，再试一次');
         if (inp) { inp.select(); inp.focus(); }
       }
-    }).catch(function (err) {
-      privBusy = false;
-      if (btn) { btn.disabled = false; btn.textContent = '进入'; }
-      privShowErr(err && err.message ? err.message : '校验失败，刷新再试');
+    }).catch(function () {
+      done();
+      privShowErr('服务暂时连不上，稍后再试');
     });
   }
 
@@ -677,18 +698,28 @@
   function paintLB() {
     const p = photos[cur]; if (!p) return;
     const isV = p.type === 'video';
-    if (isV) {
-      lbImg.hidden = true; lbImg.removeAttribute('src');
-      lbVid.hidden = false;
-      if (lbVid.getAttribute('src') !== mediaURL(p)) lbVid.src = mediaURL(p);
-      /* 先静音自动播（浏览器策略只放静音自动播放），播放器上的音量键可以随时打开声音 */
-      lbVid.muted = true;
-      const pr = lbVid.play();
-      if (pr && pr.catch) pr.catch(() => { });
+    /* 私密对象要现换签名地址，换不到就空着，别把 403 的请求打出去 */
+    const needSign = !!(p.priv && /^https?:\/\//.test(String(p.f || '')));
+    const setSrc = (url) => {
+      if (isV) {
+        lbImg.hidden = true; lbImg.removeAttribute('src');
+        lbVid.hidden = false;
+        lbVid.src = url;
+        /* 先静音自动播（浏览器策略只放静音自动播放），播放器上的音量键可以随时打开声音 */
+        lbVid.muted = true;
+        const pr = lbVid.play();
+        if (pr && pr.catch) pr.catch(() => { });
+      } else {
+        try { lbVid.pause(); } catch (e) { }
+        lbVid.hidden = true; lbVid.removeAttribute('src');
+        lbImg.hidden = false; lbImg.src = url;
+      }
+    };
+    if (needSign) {
+      setSrc(PRIV_BLANK);
+      privSignOne(p.f).then((u) => { if (u && photos[cur] === p) setSrc(u); });
     } else {
-      try { lbVid.pause(); } catch (e) { }
-      lbVid.hidden = true; lbVid.removeAttribute('src');
-      lbImg.hidden = false; lbImg.src = mediaURL(p);
+      setSrc(mediaURL(p));
     }
     lbImg.alt = p.title || '';
     $('#lbTitle').textContent = p.title || (isV ? '短片' : '');
