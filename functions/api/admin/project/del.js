@@ -1,4 +1,5 @@
 import { json, authed, readSite, writeSite, delFile } from '../../../_lib.js';
+import { cosDeleteByURL } from '../cos.js';
 
 export async function onRequestPost(context) {
   if (!(await authed(context))) return json({ ok: false, msg: '请先登录' }, 401);
@@ -11,8 +12,14 @@ export async function onRequestPost(context) {
     if (i < 0) return json({ ok: false, msg: '项目不存在' }, 404);
     const it = data.projects.splice(i, 1)[0];
     await writeSite(context.env, sha, data, 'admin: 删除项目 ' + (it.name || ''));
-    if (it.cover) { try { await delFile(context.env, 'photos/' + it.cover); } catch (e) { } }
-    if (it.video) { try { await delFile(context.env, 'videos/' + it.video); } catch (e) { } }
+    if (it.cover) {
+      if (/^https?:\/\//.test(it.cover)) { try { await cosDeleteByURL(context.env, it.cover); } catch (e) { } }
+      else { try { await delFile(context.env, 'photos/' + it.cover); } catch (e) { } }
+    }
+    if (it.video) {
+      if (/^https?:\/\//.test(it.video)) { try { await cosDeleteByURL(context.env, it.video); } catch (e) { } }
+      else { try { await delFile(context.env, 'videos/' + it.video); } catch (e) { } }
+    }
     return json({ ok: true, projects: data.projects });
   } catch (e) {
     return json({ ok: false, msg: e.message }, 500);

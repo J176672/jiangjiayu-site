@@ -1,4 +1,5 @@
 import { json, authed, readSite, writeSite, delFile } from '../../../_lib.js';
+import { cosDeleteByURL } from '../cos.js';
 
 export async function onRequestPost(context) {
   if (!(await authed(context))) return json({ ok: false, msg: '请先登录' }, 401);
@@ -13,7 +14,10 @@ export async function onRequestPost(context) {
     const dir = it.type === 'video' ? 'videos/' : 'photos/';
     data.photos.splice(i, 1);
     await writeSite(context.env, sha, data, 'admin: 删除照片');
-    if (f) { try { await delFile(context.env, dir + f); } catch (e) { } }
+    if (f) {
+      if (/^https?:\/\//.test(f)) { try { await cosDeleteByURL(context.env, f); } catch (e) { } }
+      else { try { await delFile(context.env, dir + f); } catch (e) { } }
+    }
     return json({ ok: true, photos: data.photos });
   } catch (e) {
     return json({ ok: false, msg: e.message }, 500);

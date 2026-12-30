@@ -62,11 +62,17 @@
   });
 
   /* ---------- 相册 ---------- */
+  function mediaSrc(f, isV) {
+    const s = String(f || '');
+    if (/^https?:\/\//.test(s)) return esc(s);
+    return (isV ? 'videos/' : 'photos/') + esc(s);
+  }
+
   function renderPhotos() {
     const box = $('#photoList');
     box.innerHTML = photos.map((p, i) => {
       const isV = p.type === 'video';
-      const src = (isV ? 'videos/' : 'photos/') + esc(p.f);
+      const src = mediaSrc(p.f, isV);
       return `
       <div class="pcard" data-id="${esc(p.id)}">
         <div class="thumb">
@@ -145,7 +151,105 @@
     }
   }
 
+  /* ---------- 腾讯云 COS 直传：大视频原样上传，不压缩、不转码 ---------- */
+  const COS = { enabled: false, host: '' };
+  const COS_PART = 8 * 1024 * 1024;
+
+  async function cosStatus() {
+    try {
+      const d = await api('/api/admin/cos?op=status', {});
+      COS.enabled = !!d.enabled;
+      COS.host = d.host || '';
+    } catch (e) { COS.enabled = false; }
+  }
+
+  function putChunk(url, blob, headers, onBytes) {
+    return new Promise((ok, no) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', url);
+      Object.keys(headers || {}).forEach((k) => xhr.setRequestHeader(k, headers[k]));
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && onBytes) onBytes(e.loaded); };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) ok({ etag: xhr.getResponseHeader('ETag') || '' });
+        else no(new Error('上传失败 HTTP ' + xhr.status + (xhr.status === 403 ? '（签名或权限不对）' : '')));
+      };
+      xhr.onerror = () => no(new Error('网络中断，重新上传会接着传'));
+      xhr.send(blob);
+    });
+  }
+
+  function cosExt(name, type) {
+    const m = /\.([A-Za-z0-9]{2,5})$/.exec(String(name || ''));
+    const e = (m ? m[1] : '').toLowerCase();
+    if (['mp4', 'webm', 'mov', 'm4v'].indexOf(e) >= 0) return e;
+    if (/webm/.test(String(type))) return 'webm';
+    return 'mp4';
+  }
+
+  async function cosUpload(file, onProg) {
+    const total = file.size;
+    const ext = cosExt(file.name, file.type);
+    const type = file.type || (ext === 'webm' ? 'video/webm' : 'video/mp4');
+    const key = 'videos/v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+
+    if (total <= COS_PART) {
+      const d = await api('/api/admin/cos?op=put-sign', { key: key, size: total, type: type });
+      await putChunk(d.url, file, { 'Content-Type': d.contentType || type }, (n) => { if (onProg) onProg(n / total); });
+      return { f: d.publicUrl };
+    }
+
+    const fp = [file.name, total, file.lastModified].join('|');
+    const LS = 'cos_up_' + fp;
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { st = null; }
+    if (st && (st.size !== total || !st.key || !st.uploadId)) st = null;
+    if (st) {
+      let b = 0;
+      (st.parts || []).forEach((p) => { b += Math.min(COS_PART, total - (p.n - 1) * COS_PART); });
+      st.doneBytes = b;
+      if (b > 0) {
+        const go = window.confirm('这个视频上次传到 ' + Math.round((b / total) * 100) + '%，接着传吗？点「取消」会从头重传。');
+        if (!go) st = null;
+      }
+    }
+    if (!st) {
+      const d = await api('/api/admin/cos?op=mpu-create', { key: key, size: total, type: type });
+      st = { key: d.key, uploadId: d.uploadId, size: total, parts: [], publicUrl: d.publicUrl, doneBytes: 0 };
+    }
+
+    const nParts = Math.ceil(total / COS_PART);
+    const have = {};
+    (st.parts || []).forEach((p) => { have[p.n] = 1; });
+    let doneBytes = Number(st.doneBytes || 0);
+
+    for (let n = 1; n <= nParts; n++) {
+      if (have[n]) continue;
+      const start = (n - 1) * COS_PART;
+      const end = Math.min(start + COS_PART, total);
+      const s = await api('/api/admin/cos?op=mpu-sign', { key: st.key, uploadId: st.uploadId, part: n });
+      const r = await putChunk(s.url, file.slice(start, end), null, (x) => {
+        if (onProg) onProg(Math.min(1, (doneBytes + x) / total));
+      });
+      if (!r.etag) throw new Error('读不到 ETag：请在 COS 控制台把 ETag 加进 CORS 的「暴露 Headers」');
+      st.parts.push({ n: n, etag: r.etag });
+      doneBytes += (end - start);
+      st.doneBytes = doneBytes;
+      try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) { }
+      if (onProg) onProg(Math.min(1, doneBytes / total));
+    }
+
+    st.parts.sort((a, b) => a.n - b.n);
+    const c = await api('/api/admin/cos?op=mpu-complete', { key: st.key, uploadId: st.uploadId, parts: st.parts, size: total });
+    try { localStorage.removeItem(LS); } catch (e) { }
+    return { f: c.publicUrl };
+  }
+
   function upOne(file, w, h, onProg, kind) {
+    if (kind === 'video' && COS.enabled) {
+      return cosUpload(file, onProg).then((r) => ({
+        ok: true, f: r.f, type: 'video', w: w || 1000, h: h || 560, kb: Math.round(file.size / 1024), remote: true
+      }));
+    }
     return new Promise((ok, no) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/admin/upload?w=' + (w || 0) + '&h=' + (h || 0) + (kind === 'video' ? '&kind=video' : ''));
@@ -192,7 +296,7 @@
     let done = 0, okN = 0;
     for (const f of list) {
       const isV = /^video\//.test(f.type);
-      if (isV && f.size > MAXV) { toast(f.name + '：视频超过 20MB，先压缩一下再传', true); done++; continue; }
+      if (isV && !COS.enabled && f.size > MAXV) { toast(f.name + '：视频超过 20MB，先压缩一下再传', true); done++; continue; }
       try {
         let up = f, w = 0, h = 0, kind = 'image';
         if (isV) {
@@ -242,8 +346,8 @@
     if (!projects.length) { box.innerHTML = '<p class="tip">还没有项目，用上面表单加一个。</p>'; return; }
     box.innerHTML = projects.map((p, i) => {
       const media = p.video
-        ? `<video src="videos/${esc(p.video)}" preload="metadata" muted playsinline></video><span class="vtag">视频</span>`
-        : (p.cover ? `<img src="photos/${esc(p.cover)}" alt="" loading="lazy">` : '<span class="pjno">无封面</span>');
+        ? `<video src="${mediaSrc(p.video, true)}" preload="metadata" muted playsinline></video><span class="vtag">视频</span>`
+        : (p.cover ? `<img src="${mediaSrc(p.cover, false)}" alt="" loading="lazy">` : '<span class="pjno">无封面</span>');
       return `
       <div class="pcard pj" data-id="${esc(p.id)}">
         <div class="thumb">
@@ -284,9 +388,10 @@
       try {
         state('上传中…');
         if (role === 'video') {
-          if (file.size > MAXV) { toast('视频超过 20MB，先压缩一下再传', true); return; }
+          if (!COS.enabled && file.size > MAXV) { toast('视频超过 20MB，先压缩一下再传', true); return; }
           const s = await videoSize(file);
-          const u = await upOne(file, s.w, s.h, () => { }, 'video');
+          state('上传中…（大视频走 COS，原样上传）');
+          const u = await upOne(file, s.w, s.h, (p) => { state('上传中 ' + Math.round(p * 100) + '%'); }, 'video');
           const d = await api('/api/admin/project/save', { id, video: u.f, cover: '' });
           projects = d.projects;
         } else {
@@ -353,7 +458,7 @@
     vi.addEventListener('change', () => {
       const f = vi.files && vi.files[0]; vi.value = '';
       if (!f) return;
-      if (f.size > MAXV) { toast('视频超过 20MB，先压缩一下再传', true); return; }
+      if (!COS.enabled && f.size > MAXV) { toast('视频超过 20MB，先压缩一下再传', true); return; }
       nVideoFile = f;
       $('#pjVideoPrev').innerHTML = `<video src="${URL.createObjectURL(f)}" preload="metadata" muted playsinline></video>`;
     });
@@ -537,6 +642,7 @@
     const d = await api('/api/admin/all');
     site = d.site; photos = d.photos; notes = d.notes; projects = d.projects || [];
     fillSite(site); renderPhotos(); renderProjects(); renderNotes();
+    await cosStatus();
   }
 
   async function boot(force) {

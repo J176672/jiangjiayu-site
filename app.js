@@ -297,7 +297,12 @@
   let projects = [];
   const IMG_BASE = 'photos/';
   const VID_BASE = 'videos/';
-  function mediaURL(p) { return (p && p.type === 'video' ? VID_BASE : IMG_BASE) + (p ? p.f : ''); }
+  function anyURL(f, kind) {
+    const s = String(f || '');
+    if (/^https?:\/\//.test(s)) return s;
+    return (kind === 'video' ? VID_BASE : IMG_BASE) + s;
+  }
+  function mediaURL(p) { return anyURL(p && p.f, p && p.type === 'video' ? 'video' : 'image'); }
   const toastEl = $('#toast');
   let toastTimer = 0;
   function toast(msg) {
@@ -420,8 +425,8 @@
     if (!box) return;
     if (!projects.length) { box.innerHTML = '<p class="pnone">还没有项目。</p>'; return; }
     box.innerHTML = projects.map((p, i) => {
-      const cover = p.cover ? `<img src="${esc(IMG_BASE + p.cover)}" alt="${esc(p.name || '')}" loading="lazy" decoding="async">` : '';
-      const vid = p.video ? `<video src="${esc(VID_BASE + p.video)}" controls playsinline preload="metadata"></video>` : '';
+      const cover = p.cover ? `<img src="${esc(anyURL(p.cover, 'image'))}" alt="${esc(p.name || '')}" loading="lazy" decoding="async">` : '';
+      const vid = p.video ? `<video src="${esc(anyURL(p.video, 'video'))}" controls playsinline preload="metadata"></video>` : '';
       const media = vid || cover || '<div class="pblank"><span>PROJECT ' + String(i + 1).padStart(2, '0') + '</span></div>';
       const link = safeLink(p.link);
       return `<article class="pcard rv" id="proj-${esc(p.id)}">

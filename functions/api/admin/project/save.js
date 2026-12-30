@@ -1,4 +1,5 @@
 import { json, authed, readSite, writeSite, delFile } from '../../../_lib.js';
+import { cosDeleteByURL } from '../cos.js';
 
 export async function onRequestPost(context) {
   if (!(await authed(context))) return json({ ok: false, msg: '请先登录' }, 401);
@@ -16,8 +17,14 @@ export async function onRequestPost(context) {
       KEYS.forEach(function (k) { if (b[k] !== undefined) it[k] = String(b[k]).slice(0, 400); });
       if (!String(it.name || '').trim()) it.name = '未命名项目';
       await writeSite(context.env, sha, data, 'admin: 更新项目 ' + it.name);
-      if (oldCover && oldCover !== it.cover) { try { await delFile(context.env, 'photos/' + oldCover); } catch (e) { } }
-      if (oldVideo && oldVideo !== it.video) { try { await delFile(context.env, 'videos/' + oldVideo); } catch (e) { } }
+      if (oldCover && oldCover !== it.cover) {
+        if (/^https?:\/\//.test(oldCover)) { try { await cosDeleteByURL(context.env, oldCover); } catch (e) { } }
+        else { try { await delFile(context.env, 'photos/' + oldCover); } catch (e) { } }
+      }
+      if (oldVideo && oldVideo !== it.video) {
+        if (/^https?:\/\//.test(oldVideo)) { try { await cosDeleteByURL(context.env, oldVideo); } catch (e) { } }
+        else { try { await delFile(context.env, 'videos/' + oldVideo); } catch (e) { } }
+      }
       return json({ ok: true, id: it.id, projects: data.projects });
     }
 
