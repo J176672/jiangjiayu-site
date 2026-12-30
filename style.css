@@ -753,9 +753,8 @@ body.entry-on{overflow:hidden}
   margin:0;font-family:var(--serif);font-weight:400;font-size:28px;letter-spacing:.12em;
   color:var(--ink);
 }
-.priv-tip{margin:12px 0 22px;font-size:12.5px;line-height:1.9;letter-spacing:.04em;color:var(--dim)}
 .priv-input{
-  width:100%;height:46px;padding:0 14px;text-align:center;
+  width:100%;height:46px;margin:20px 0 0;padding:0 14px;text-align:center;
   font-family:var(--mono);font-size:15px;letter-spacing:.22em;color:var(--ink);
   background:rgba(6,16,28,.86);border:1px solid rgba(126,158,198,.26);border-radius:2px;
   transition:border-color .3s var(--ease),background .3s var(--ease);
@@ -774,5 +773,4 @@ body.entry-on{overflow:hidden}
 @media (max-width:520px){
   .priv-card{padding:30px 22px 22px}
   .priv-card h3{font-size:24px}
-  .priv-tip{font-size:12px;margin:10px 0 18px}
 }

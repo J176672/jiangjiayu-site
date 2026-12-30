@@ -642,7 +642,6 @@
       + '<button class="priv-x" type="button" aria-label="关闭">&times;</button>'
       + '<p class="priv-kicker">PRIVATE ALBUM</p>'
       + '<h3 id="privTitle">私密相册</h3>'
-      + '<p class="priv-tip">这里只放不公开的照片，输入密码进去看。</p>'
       + '<input id="privPwd" class="priv-input" type="password" inputmode="numeric" autocomplete="off" placeholder="输入密码">'
       + '<p class="priv-err" id="privErr" hidden></p>'
       + '<button class="priv-go" id="privGo" type="button">进入</button>'
