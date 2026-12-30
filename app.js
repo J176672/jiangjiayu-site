@@ -433,9 +433,9 @@
     return (p.h || 1250) / (p.w || 1000);
   }
 
-  /* 紧凑宫格：列数交给 CSS（手机 3 列 / 平板 4 列 / 桌面 5 列），
-     每格统一 4:5 裁切，照片再多也只是一屏多一点的网格，不用一路往下滑 */
-  let mzCount = -1;
+  /* 相册排法：等高「整行铺满」（justified）——每行高度统一、宽度按原图比例分，
+     画面不裁切，照片再多也只是几行，不再一条长龙往下滑 */
+  let mzKey = '';
   function buildGallery() {
     const box = $('#masonry');
     if (!box) return;
@@ -444,12 +444,55 @@
       box.innerHTML = '<p class="gempty">' + (filter.type === 'priv'
         ? '私密相册还是空的：后台上传照片时勾上「私密」，就会放到这里。'
         : '这一类里还没有内容。') + '</p>';
-      mzCount = 0;
+      mzKey = '';
       return;
     }
-    mzCount = photos.length;
+    const W = box.clientWidth || 900;
+    const vw = window.innerWidth;
+    const G = vw < 620 ? 10 : (vw < 1080 ? 13 : 15);
+    const target = vw < 620 ? 132 : (vw < 1080 ? 176 : 235);
+    mzKey = photos.length + '|' + Math.round(W);
     box.className = 'masonry' + (photos.length === 1 ? ' solo' : '');
-    box.innerHTML = photos.map((p, i) => cardHTML(p, i)).join('');
+    /* 宽/高比：视频按 16:9，其余按真实尺寸 */
+    const ratios = photos.map(p => {
+      const a = aspect(p);
+      return (a > 0.05 && a < 5) ? 1 / a : 0.8;
+    });
+    /* 分行：每行先铺满，再在「少放一张」和「按铺满」之间挑高度更接近目标的那行，
+       这样同一屏里行高不会一会儿 95 一会儿 143 */
+    const rows = [];
+    let i = 0;
+    while (i < photos.length) {
+      let sum = 0, n = 0;
+      while (i + n < photos.length) {
+        sum += ratios[i + n]; n++;
+        if (sum * target + G * (n - 1) >= W) break;
+      }
+      const rest = photos.length - i;
+      const hOf = k => {
+        let s = 0; for (let j = 0; j < k; j++) s += ratios[i + j];
+        return (W - G * (k - 1)) / s;
+      };
+      const full = sum * target + G * (n - 1) >= W;   /* 这一行是否已经铺满整宽 */
+      let pick = n;
+      if (full && n > 1) {
+        const hA = hOf(n), hB = hOf(n - 1);
+        if (Math.abs(hB - target) < Math.abs(hA - target)) pick = n - 1;
+      }
+      pick = Math.min(pick, rest);
+      let h = hOf(pick);
+      if (pick === 1) h = Math.min(h, target * 1.2);  /* 只剩一张别拉成一整行 */
+      h = Math.max(target * 0.8, Math.min(h, target * 1.25));
+      if (i + pick >= photos.length) h = Math.min(h, target * 1.12);  /* 收尾那行别比上面大一圈 */
+      const items = [];
+      for (let k = 0; k < pick; k++) items.push({ i: i + k, w: Math.round(ratios[i + k] * h) });
+      rows.push({ h: Math.round(h), items });
+      i += pick;
+    }
+    box.innerHTML = rows.map(r => '<div class="mz-row" style="height:' + r.h + 'px;gap:' + G + 'px">'
+      + r.items.map(o => cardHTML(photos[o.i], o.i)
+        .replace('<figure class="ph', '<figure style="width:' + o.w + 'px" class="ph')).join('')
+      + '</div>').join('');
     hydratePriv(box);
 
     const io = new IntersectionObserver((es) => {
@@ -551,8 +594,8 @@
   }
 
   function layoutMasonry() {
-    /* 列数现在由 CSS 断点决定，只在张数变了（切分类、重新载入）时重建 */
-    if (photos.length !== mzCount) buildGallery();
+    /* 行高按容器宽算，窗口一变就重排（去抖在 resize 里） */
+    if (photos.length) buildGallery();
   }
 
   /* ---------- 私密相册：密码换凭证，凭证换签名直链 ----------

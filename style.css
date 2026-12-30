@@ -236,10 +236,12 @@ a{color:inherit;text-decoration:none}
   color:#8fa4bd;letter-spacing:.06em;padding:0 12px;font-size:11.5px;
 }
 .gcat.lockbtn:hover{color:#e9f3ff;background:rgba(18,42,68,.5)}
-.masonry{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
-.masonry.solo{grid-template-columns:minmax(0,440px)}
+.masonry{display:flex;flex-direction:column;gap:10px}
+.mz-row{display:flex;align-items:stretch;justify-content:flex-start}
+.mz-row .ph{flex:0 0 auto;height:100%}
+.masonry.solo{max-width:100%}
 .ph{
-  position:relative;width:100%;margin:0;overflow:hidden;border-radius:2px;aspect-ratio:4/5;min-height:0;
+  position:relative;width:100%;margin:0;overflow:hidden;border-radius:2px;min-height:0;
   background:#0a1727;cursor:zoom-in;
   opacity:0;transform:translateY(20px);transition:opacity .9s var(--ease),transform .9s var(--ease);
 }
@@ -798,16 +800,6 @@ body.entry-on{overflow:hidden}
 }
 
 /* ---------- 相册：紧凑宫格（照片多了也不再一条长龙往下滑） ---------- */
-@media (min-width:640px){
-  .masonry{grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
-}
-@media (min-width:1080px){
-  .masonry{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
-}
-@media (min-width:1560px){
-  .masonry{grid-template-columns:repeat(5,minmax(0,1fr))}
-}
-.masonry.solo{grid-template-columns:minmax(0,440px)}
 @media (max-width:760px){
   /* 分类条改成一行横向滑动，省出一整行高度 */
   .gcats{flex-wrap:nowrap;overflow-x:auto;margin:-2px 0 18px;padding-bottom:2px;
