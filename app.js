@@ -316,6 +316,25 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
+  /* ---------- 首页实时时间 ----------
+     读访客自己的系统时钟、按北京时间显示，每秒刷一次；首屏小字和「关于」里的 INFO 共用同一个定时器 */
+  function startClock() {
+    const fm = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai', hour12: false,
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    const a = document.getElementById('siteClock');
+    const b = document.getElementById('metaClock');
+    const tick = () => {
+      const t = fm.format(new Date());
+      if (a) a.textContent = t;
+      if (b) b.textContent = t;
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+  startClock();
+
   function fillSite(site) {
     const set = (id, v) => { const el = document.getElementById(id); if (el && v != null && v !== '') el.textContent = v; };
     set('siteName', site.name); set('navName', site.name);
@@ -342,6 +361,8 @@
     const isV = p.type === 'video';
     /* 私密且存在 COS 私有区的对象：先不写死地址，等解锁换到签名再填，否则匿名拿到的只是 403 */
     const needSign = !!(p && p.priv && /^https?:\/\//.test(String(p.f || '')));
+    /* 可以直接跳的网址：优先用作者填的外链（p.link），没有才走 COS 签名原图 */
+    const direct = /^https?:\/\//.test(String((p && p.link) || '')) ? String(p.link) : '';
     const pf = needSign ? ` data-pf="${esc(p.f)}"` : '';
     const media = isV
       ? `<video class="ph-vid"${needSign ? '' : ` src="${esc(mediaURL(p))}"`}${pf} preload="metadata" muted playsinline></video><span class="play" aria-hidden="true"><i></i></span>`
@@ -351,15 +372,28 @@
       <figure class="ph${isV ? ' is-vid' : ''}${needSign ? ' wait' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || (isV ? '短片' : '照片'))}">
         ${media}
         <span class="no">${String(i + 1).padStart(2, '0')}</span>
-        ${needSign ? `<button class="glink" type="button" data-f="${esc(p.f)}" title="在新标签页打开这张的原图直链（30 分钟内有效）">直链 ↗</button>` : ''}
+        ${needSign ? `<a class="glink" href="${direct ? esc(direct) : '#'}"${direct ? '' : ` data-f="${esc(p.f)}" data-n="${esc(p.title || '')}"`} target="_blank" rel="noopener" title="${direct ? '在新标签页打开对应网址' : '在新标签页打开这张的原图（30 分钟内有效）'}">直链 ↗</a>` : ''}
         <div class="ov"><b>${esc(p.title || '')}</b><em>${esc(p.date || '')}</em></div>
       </figure>`;
+  }
+
+  /* 卡片上的「直链」落到一个自己的看图页：COS 这些对象一路带着 attachment 响应头，
+     直接开签名地址会变成下载；先过一层看图页，就能在浏览器里原样看图/看视频，也顺带显示当前时间 */
+  function viewURL(u, name) {
+    var q = 'v.html?u=' + encodeURIComponent(u);
+    if (name) q += '&n=' + encodeURIComponent(name);
+    return q;
   }
 
   /* 把带 data-pf 的私密媒体换成签名直链 */
   let privTimeoutOnce = 0;
   function hydratePriv(root) {
     if (!root) return;
+    /* 卡片上的直链先把地址签好，点下去就是浏览器自己的跳转，不经过任何异步等待 */
+    Array.prototype.forEach.call(root.querySelectorAll('.glink[data-f]'), function (a) {
+      var f = a.getAttribute('data-f');
+      privLinkOne(f).then(function (u) { if (u) a.setAttribute('href', viewURL(u, a.getAttribute('data-n') || '')); });
+    });
     Array.prototype.forEach.call(root.querySelectorAll('[data-pf]'), function (el) {
       var f = el.getAttribute('data-pf');
       privSignOne(f).then(function (u) {
@@ -440,11 +474,13 @@
       el.addEventListener('click', () => openLB(+el.dataset.i));
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLB(+el.dataset.i); } });
     });
-    /* 私密卡片的「直链」：点它直接在新标签页打开签名原图，同时把链接复制到剪贴板 */
+    /* 私密卡片的「直链」：地址已签好就直接交给浏览器跳转（真链接、不弹占位窗）；还没签回来才异步补 */
     $$('.glink', box).forEach(b => b.addEventListener('click', (e) => {
-      e.preventDefault();
       e.stopPropagation();
-      privOpenLink(b.dataset.f);
+      const href = b.getAttribute('href') || '';
+      if (href && href !== '#') return;
+      e.preventDefault();
+      privOpenLink(b.dataset.f || '', b);
     }));
   }
 
@@ -536,7 +572,7 @@
   function privTokGet() { try { return sessionStorage.getItem('jj_privtok') || ''; } catch (e) { return ''; } }
   function privTokSet(v) { try { v ? sessionStorage.setItem('jj_privtok', v) : sessionStorage.removeItem('jj_privtok'); } catch (e) { } }
   function privUnlocked() { return !!privTokGet(); }
-  function privSet(on) { if (!on) { privTokSet(''); privSignCache = {}; } }
+  function privSet(on) { if (!on) { privTokSet(''); privSignCache = {}; privLinkCache = {}; } }
 
   function privSignOne(f) {
     var tk = privTokGet();
@@ -555,20 +591,27 @@
   }
 
   /* 直链：有效期给长一点（30 分钟），够发给别人当下看，又不会长期挂着 */
+  var privLinkCache = {};
   function privLinkOne(f) {
     var tk = privTokGet();
     if (!tk) return Promise.resolve('');
+    var now = Date.now(), c = privLinkCache[f];
+    if (c && c.exp > now + 30000) return Promise.resolve(c.url);
     return fetch('/api/priv/sign?token=' + encodeURIComponent(tk) + '&ttl=1800&f=' + encodeURIComponent(f))
       .then(function (r) { return r.json(); })
-      .then(function (d) { return (d && d.ok && d.url) ? d.url : ''; })
+      .then(function (d) {
+        if (!d || !d.ok || !d.url) return '';
+        privLinkCache[f] = { url: d.url, exp: now + (d.ttl || 1800) * 1000 };
+        return d.url;
+      })
       .catch(function () { return ''; });
   }
 
-  function privOpenLink(f) {
-    /* 先占个窗口，异步取到地址再填；取到之后如果窗口被拦，就用 a[target=_blank] 再试一次，
-       两次都失败也绝不把当前相册页跳走，只把链接复制好 */
+  /* 兜底：地址还没签回来就被点了，才临时开一个窗口，取到之后立刻换成看图页（不复制、不留空白页） */
+  function privOpenLink(f, el) {
     var w = null;
     try { w = window.open('', '_blank'); } catch (e) { w = null; }
+    var name = el ? (el.getAttribute('data-n') || '') : '';
     privLinkOne(f).then(function (u) {
       if (!u) {
         if (w) { try { w.close(); } catch (e) { } }
@@ -576,23 +619,15 @@
         privSet(false);
         return;
       }
-      var opened = false;
-      if (w && !w.closed) { try { w.location.href = u; opened = true; } catch (e) { opened = false; } }
-      if (!opened) {
-        var a = document.createElement('a');
-        a.href = u; a.target = '_blank'; a.rel = 'noopener';
-        a.style.cssText = 'position:fixed;left:-9999px;top:0';
-        document.body.appendChild(a);
-        try { a.click(); opened = true; } catch (e) { opened = false; }
-        setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 500);
-      }
-      var copied = false;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(u); copied = true; }
-      } catch (e) { }
-      toast(opened
-        ? ('已打开这张的原图直链' + (copied ? '，链接也复制好了' : '') + '（30 分钟内有效）')
-        : (copied ? '直链已复制（30 分钟内有效），粘贴到浏览器就能打开' : '直链：' + u));
+      var t = viewURL(u, name);
+      if (el) el.setAttribute('href', t);
+      if (w && !w.closed) { try { w.location.replace(t); return; } catch (e) { } }
+      var a = document.createElement('a');
+      a.href = t; a.target = '_blank'; a.rel = 'noopener';
+      a.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(a);
+      try { a.click(); } catch (e) { }
+      setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 500);
     });
   }
 
@@ -791,17 +826,6 @@
     $('#lbNote').textContent = bits.length ? bits.join(' · ') : (p.date || '');
     $('#lbIdx').textContent = cur + 1;
     $('#lbTot').textContent = photos.length;
-    /* 灯箱里的直链：私密项才出现，点了在新标签页打开原图 */
-    const lk = $('#lbLink');
-    if (lk) {
-      lk.hidden = true;
-      lk.removeAttribute('href');
-      if (needSign) {
-        lk.hidden = false;
-        lk.dataset.f = p.f;
-        privLinkOne(p.f).then((u) => { if (u && photos[cur] === p) lk.href = u; });
-      }
-    }
   }
   function closeLB() {
     lb.classList.remove('on');
@@ -820,11 +844,6 @@
     $('#lbPrev').addEventListener('click', () => step(-1));
     $('#lbNext').addEventListener('click', () => step(1));
     lb.addEventListener('click', (e) => { if (e.target === lb) closeLB(); });
-    const lkEl = $('#lbLink');
-    if (lkEl) lkEl.addEventListener('click', (e) => {
-      /* 地址还没签回来就被点：改走同一个开新页逻辑，别让它变成无效点击 */
-      if (!lkEl.getAttribute('href')) { e.preventDefault(); privOpenLink(lkEl.dataset.f || ''); }
-    });
     document.addEventListener('keydown', (e) => {
       if (lb.hidden) return;
       if (e.key === 'Escape') closeLB();

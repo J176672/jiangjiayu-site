@@ -92,6 +92,13 @@ a{color:inherit;text-decoration:none}
   font-size:10.5px;letter-spacing:.42em;text-transform:uppercase;color:var(--mute);
 }
 .hair-l{width:clamp(28px,6vw,64px);height:1px;background:linear-gradient(90deg,transparent,var(--hair))}
+/* 首页实时时间：等宽数字，秒跳动时宽度不抖 */
+.clock{
+  font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  font-variant-numeric:tabular-nums;color:rgba(226,236,248,.78);
+  padding-left:12px;border-left:1px solid var(--hair);
+}
+.about-meta .clock{border:0;padding:0;font-size:12.5px;letter-spacing:.1em;color:rgba(236,243,250,.9)}
 .hero-name{
   margin:0;font-family:var(--serif);font-weight:400;
   font-size:clamp(52px,9.2vw,124px);line-height:.98;letter-spacing:.1em;
@@ -265,6 +272,7 @@ a{color:inherit;text-decoration:none}
   padding:5px 10px;font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;
   color:rgba(238,245,252,.92);background:rgba(6,11,18,.66);
   border:1px solid rgba(255,255,255,.24);border-radius:999px;cursor:pointer;
+  text-decoration:none;line-height:1.5;
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
   opacity:0;transition:opacity .4s var(--ease),background .25s,border-color .25s;
 }
@@ -341,13 +349,6 @@ a{color:inherit;text-decoration:none}
 .lb-fig figcaption{display:flex;align-items:center;justify-content:space-between;gap:24px;width:100%;max-width:760px}
 .lb-cap b{font-family:var(--serif);font-weight:400;font-size:15px;letter-spacing:.16em;color:#eef5fc;display:block}
 .lb-cap em{font-style:normal;font-size:12px;color:var(--mute);letter-spacing:.06em}
-.lb-link{
-  display:inline-block;margin-top:9px;padding:4px 11px;
-  font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:rgba(234,241,250,.82);
-  border:1px solid rgba(255,255,255,.2);border-radius:999px;transition:.25s var(--ease);
-}
-.lb-link:hover{color:#fff;border-color:rgba(255,255,255,.55);background:rgba(255,255,255,.09)}
-.lb-link[hidden]{display:none}
 .lb-num{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--mute);white-space:nowrap}
 .lb-num i{margin:0 6px;font-style:normal;opacity:.5}
 .lb-close,.lb-prev,.lb-next{
