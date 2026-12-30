@@ -355,12 +355,24 @@
   }
 
   /* 把带 data-pf 的私密媒体换成签名直链 */
+  let privTimeoutOnce = 0;
   function hydratePriv(root) {
     if (!root) return;
     Array.prototype.forEach.call(root.querySelectorAll('[data-pf]'), function (el) {
       var f = el.getAttribute('data-pf');
       privSignOne(f).then(function (u) {
-        if (!u) { el.removeAttribute('data-pf'); return; }
+        if (!u) {
+          el.removeAttribute('data-pf');
+          /* 凭证过期或被拒：清掉解锁状态，让用户重新输一次，别留一片空白 */
+          if (privTokGet() && !privTimeoutOnce) {
+            privTimeoutOnce = 1;
+            privSet(false);
+            toast('私密相册已超时，重新输入密码');
+            privOpen();
+            setTimeout(function () { privTimeoutOnce = 0; }, 4000);
+          }
+          return;
+        }
         el.setAttribute('src', u);
         if (el.tagName === 'VIDEO') { try { el.load(); } catch (e) { } }
         el.removeAttribute('data-pf');

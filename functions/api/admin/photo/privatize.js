@@ -72,7 +72,8 @@ export async function onRequestPost(context) {
     } else {
       const origin = new URL(context.request.url).origin;
       const name = f.split('/').pop();
-      const src = await fetch(origin + '/photos/' + encodeURIComponent(name));
+      const dir = it.type === 'video' ? '/videos/' : '/photos/';
+      const src = await fetch(origin + dir + encodeURIComponent(name));
       if (!src.ok) return json({ ok: false, msg: '取原图失败：HTTP ' + src.status }, 502);
       const buf = await src.arrayBuffer();
       const ct = src.headers.get('content-type') || 'image/jpeg';
