@@ -96,6 +96,7 @@
           <input data-k="title" value="${esc(p.title)}" placeholder="标题">
           <input data-k="note" value="${esc(p.note)}" placeholder="一句话（可空）">
           <select data-k="cat" title="分类">${catOptions(String(p.cat || ''))}</select>
+          <label class="pvt${p.priv ? ' on' : ''}"><input type="checkbox" data-k="priv"${p.priv ? ' checked' : ''}><span>私密（相册里要输密码才能看）</span></label>
           <div class="meta"><span>${esc(p.date)}</span><span>${isV ? '视频 ' : ''}${p.w}×${p.h}</span></div>
         </div>
       </div>`;
@@ -198,11 +199,16 @@
     const card = inp.closest('.pcard');
     const id = card.dataset.id;
     const p = photos.find(x => x.id === id); if (!p) return;
-    p[inp.dataset.k] = inp.value;
+    const val = inp.type === 'checkbox' ? !!inp.checked : inp.value;
+    p[inp.dataset.k] = val;
     try {
-      await api('/api/admin/photo/save', { id, [inp.dataset.k]: inp.value });
+      await api('/api/admin/photo/save', { id, [inp.dataset.k]: val });
       state('已保存 ✓', 'ok');
       if (inp.dataset.k === 'cat') { renderCats(); toast(inp.value ? '已归到「' + inp.value + '」' : '已设为未分类'); }
+      if (inp.dataset.k === 'priv') {
+        const lab = inp.closest('.pvt'); if (lab) lab.classList.toggle('on', !!val);
+        toast(val ? '已设为私密，相册里要密码才能看' : '已取消私密，回到公开相册');
+      }
     } catch (err) { state('保存失败', 'err'); toast(err.message, true); }
   });
 

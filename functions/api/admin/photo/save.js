@@ -14,9 +14,16 @@ export async function onRequestPost(context) {
       if (!it) return json({ ok: false, msg: '照片不存在' }, 404);
       const changed = Object.keys(FIELD_CN).filter(function (k) { return b[k] !== undefined && String(b[k]) !== String(it[k]); });
       ['title', 'date', 'note', 'cat'].forEach(function (k) { if (b[k] !== undefined) it[k] = String(b[k]).slice(0, 200); });
-      if (changed.length) {
+      /* 私密：布尔开关，勾上就只在「私密相册」里出现（要密码才看得到） */
+      let privChanged = false;
+      if (b.priv !== undefined) {
+        const v = !!b.priv;
+        if (!!it.priv !== v) { if (v) it.priv = true; else delete it.priv; privChanged = true; if (!changed.length) changed.push('priv'); }
+      }
+      if (changed.length || privChanged) {
         pushLog(data, makeLog(context, '修改' + (it.type === 'video' ? '视频' : '照片'),
-          '「' + cut(it.title) + '」' + changed.map(function (k) { return FIELD_CN[k]; }).join('、')
+          '「' + cut(it.title) + '」' + changed.map(function (k) { return FIELD_CN[k] || '私密'; }).join('、')
+          + (privChanged ? '（' + (it.priv ? '改为私密' : '改回公开') + '）' : '')
           + (changed.indexOf('cat') >= 0 ? '（分类 → ' + (it.cat || '未分类') + '）' : '')));
       }
     } else {
@@ -28,9 +35,10 @@ export async function onRequestPost(context) {
         title: String(b.title || '').slice(0, 80), date: b.date || '', note: b.note || '',
         cat: String(b.cat || '').slice(0, 40)
       };
+      if (b.priv) np.priv = true;
       data.photos.unshift(np);
       pushLog(data, makeLog(context, np.type === 'video' ? '新增视频' : '新增照片',
-        '「' + cut(np.title) + '」' + (np.cat ? '分类 ' + np.cat : '未分类')));
+        '「' + cut(np.title) + '」' + (np.cat ? '分类 ' + np.cat : '未分类') + (np.priv ? '（私密）' : '')));
     }
     await writeSite(context.env, sha, data, 'admin: 保存照片信息');
     return json({ ok: true, photos: data.photos });

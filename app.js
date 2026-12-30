@@ -368,12 +368,17 @@
     const box = $('#masonry');
     if (!box) return;
     if (!photos.length) {
-      box.innerHTML = '<p class="gempty">这一类里还没有内容。</p>';
+      box.innerHTML = '<p class="gempty">' + (filter.type === 'priv'
+        ? '私密相册还是空的：后台上传照片时勾上「私密」，就会放到这里。'
+        : '这一类里还没有内容。') + '</p>';
       mzCols = 0;
       return;
     }
     const n = colCount();
     mzCols = n;
+    /* 只有一张时别把图拉成整屏宽，收窄到看着舒服的宽度 */
+    const solo = n === 1 && window.innerWidth >= 760;
+    box.style.maxWidth = solo ? '620px' : '';
     const gap = window.innerWidth < 620 ? 10 : (window.innerWidth < 1080 ? 14 : 18);
     box.style.gap = gap + 'px';
     const cw = (box.clientWidth - gap * (n - 1)) / n;
@@ -405,13 +410,17 @@
   }
 
   function renderGallery(list, list2) {
-    allPhotos = list || [];
+    const arr = list || [];
+    /* 标了 priv 的照片不进公开列表，只在私密相册里出现 */
+    allPhotos = arr.filter(p => p && !p.priv);
+    privPhotos = arr.filter(p => p && p.priv);
     cats = Array.isArray(list2) ? list2 : [];
     applyFilter();
   }
 
-  /* 分类筛选：全部 / 照片 / 视频 / 自定义分类 */
+  /* 分类筛选：全部 / 照片 / 视频 / 自定义分类 / 私密 */
   let allPhotos = [];
+  let privPhotos = [];
   let cats = [];
   let filter = { type: 'all', cat: '' };
   function catOf(p) { return String((p && p.cat) || '').trim(); }
@@ -438,10 +447,24 @@
       const n = allPhotos.filter(p => catOf(p) === c).length;
       if (n) parts.push(chip('cat', c, c, n, filter.cat === c));
     });
+    /* 私密相册：一直在，点它先要密码 */
+    parts.push(
+      '<button class="gcat priv' + (filter.type === 'priv' ? ' on' : '') + '" data-type="priv"'
+      + ' title="' + (privUnlocked() ? '私密相册' : '需要密码') + '">'
+      + '<i class="lk" aria-hidden="true"></i>私密<i class="n">' + privPhotos.length + '</i></button>'
+    );
+    if (filter.type === 'priv') parts.push('<button class="gcat lockbtn" data-act="lock" title="退出并重新加锁">锁定</button>');
     box.innerHTML = parts.join('');
     box.hidden = parts.length <= 1;
     $$('.gcat', box).forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.act === 'lock') { privLockNow(); return; }
       const t = b.dataset.type;
+      if (t === 'priv') {
+        if (!privUnlocked()) { privOpen(); return; }
+        filter = { type: 'priv', cat: '' };
+        applyFilter();
+        return;
+      }
       filter = t === 'cat' ? { type: 'all', cat: b.dataset.cat } : { type: t, cat: '' };
       applyFilter();
     }));
@@ -449,7 +472,8 @@
 
   function applyFilter() {
     let list = allPhotos;
-    if (filter.type === 'image') list = list.filter(p => p.type !== 'video');
+    if (filter.type === 'priv') list = privPhotos.slice();
+    else if (filter.type === 'image') list = list.filter(p => p.type !== 'video');
     else if (filter.type === 'video') list = list.filter(p => p.type === 'video');
     if (filter.cat) list = list.filter(p => catOf(p) === filter.cat);
     photos = list;
@@ -461,6 +485,126 @@
   function layoutMasonry() {
     const n = photos.length ? colCount() : 0;
     if (n !== mzCols) buildGallery();
+  }
+
+  /* ---------- 私密相册：密码解锁，解锁只在本次会话有效 ----------
+     源码里不存明文密码：只存 PBKDF2 派生值，比对在浏览器本地完成。 */
+  var PRIV_SALT = 'jjpv:2026:jiangjiayu';
+  var PRIV_ITER = 150000;
+  var PRIV_HASH = 'f23d061c9f245b2239f96b98a9e5b3313fa6f9017715d534267214157279b082';
+  var privBusy = false;
+
+  function privUnlocked() {
+    try { return sessionStorage.getItem('jj_priv') === '1'; } catch (e) { return false; }
+  }
+  function privSet(on) {
+    try { on ? sessionStorage.setItem('jj_priv', '1') : sessionStorage.removeItem('jj_priv'); } catch (e) { }
+  }
+
+  function privKey(pwd) {
+    if (!(window.crypto && window.crypto.subtle)) {
+      return Promise.reject(new Error('这个地址不支持密码校验，请用 https 或本机 127.0.0.1 打开'));
+    }
+    var enc = new TextEncoder();
+    return window.crypto.subtle.importKey('raw', enc.encode(pwd), 'PBKDF2', false, ['deriveBits'])
+      .then(function (k) {
+        return window.crypto.subtle.deriveBits(
+          { name: 'PBKDF2', salt: enc.encode(PRIV_SALT), iterations: PRIV_ITER, hash: 'SHA-256' }, k, 256);
+      })
+      .then(function (bits) {
+        return Array.prototype.map.call(new Uint8Array(bits), function (b) {
+          return ('0' + b.toString(16)).slice(-2);
+        }).join('');
+      });
+  }
+
+  function privBox() {
+    var m = $('#privMask');
+    if (m) return m;
+    m = document.createElement('div');
+    m.id = 'privMask';
+    m.className = 'priv-mask';
+    m.hidden = true;
+    m.innerHTML = '<div class="priv-card" role="dialog" aria-modal="true" aria-labelledby="privTitle">'
+      + '<button class="priv-x" type="button" aria-label="关闭">&times;</button>'
+      + '<p class="priv-kicker">PRIVATE ALBUM</p>'
+      + '<h3 id="privTitle">私密相册</h3>'
+      + '<p class="priv-tip">这里只放不公开的照片，输入密码进去看。</p>'
+      + '<input id="privPwd" class="priv-input" type="password" inputmode="numeric" autocomplete="off" placeholder="输入密码">'
+      + '<p class="priv-err" id="privErr" hidden></p>'
+      + '<button class="priv-go" id="privGo" type="button">进入</button>'
+      + '</div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function (e) { if (e.target === m) privClose(); });
+    $('.priv-x', m).addEventListener('click', privClose);
+    $('#privGo', m).addEventListener('click', privSubmit);
+    $('#privPwd', m).addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); privSubmit(); }
+    });
+    return m;
+  }
+
+  function privShowErr(msg) {
+    var e = $('#privErr');
+    if (!e) return;
+    e.textContent = msg || '';
+    e.hidden = !msg;
+  }
+
+  function privOpen() {
+    var m = privBox();
+    privShowErr('');
+    var inp = $('#privPwd');
+    if (inp) inp.value = '';
+    var btn = $('#privGo');
+    if (btn) { btn.disabled = false; btn.textContent = '进入'; }
+    m.hidden = false;
+    requestAnimationFrame(function () {
+      m.classList.add('on');
+      setTimeout(function () { var i = $('#privPwd'); if (i) i.focus(); }, 80);
+    });
+  }
+
+  function privClose() {
+    var m = $('#privMask');
+    if (!m) return;
+    m.classList.remove('on');
+    setTimeout(function () { m.hidden = true; }, 200);
+  }
+
+  function privSubmit() {
+    if (privBusy) return;
+    var inp = $('#privPwd'), btn = $('#privGo');
+    var v = String((inp && inp.value) || '').trim();
+    if (!v) { privShowErr('请输入密码'); return; }
+    privBusy = true;
+    if (btn) { btn.disabled = true; btn.textContent = '校验中…'; }
+    privShowErr('');
+    privKey(v).then(function (h) {
+      privBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = '进入'; }
+      if (h === PRIV_HASH) {
+        privSet(true);
+        privClose();
+        filter = { type: 'priv', cat: '' };
+        applyFilter();
+        var g = $('#gallery');
+        if (g) g.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      } else {
+        privShowErr('密码不对，再试一次');
+        if (inp) { inp.select(); inp.focus(); }
+      }
+    }).catch(function (err) {
+      privBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = '进入'; }
+      privShowErr(err && err.message ? err.message : '校验失败，刷新再试');
+    });
+  }
+
+  function privLockNow() {
+    privSet(false);
+    if (filter.type === 'priv') { filter = { type: 'all', cat: '' }; applyFilter(); }
+    else { renderCatBar(); }
   }
 
   function safeLink(u) {
