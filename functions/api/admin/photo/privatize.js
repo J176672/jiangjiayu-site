@@ -1,6 +1,6 @@
 /* 云端：把照片搬进 COS 私有区 priv/（原图从站内取，绝不经过明文外链） */
 import { json, authed, readSite, writeSite, makeLog, pushLog, delFile } from '../../../_lib.js';
-import { cosDeleteByURL } from '../../cos.js';
+import { cosDeleteByURL } from '../cos.js';
 
 const enc = new TextEncoder();
 const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
