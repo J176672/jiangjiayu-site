@@ -1,0 +1,19 @@
+import { json, authed, readSite, writeSite, delFile } from '../../../_lib.js';
+
+export async function onRequestPost(context) {
+  if (!(await authed(context))) return json({ ok: false, msg: '请先登录' }, 401);
+  let b = {};
+  try { b = await context.request.json(); } catch (e) { return json({ ok: false, msg: '请求格式不对' }, 400); }
+  try {
+    const { sha, data } = await readSite(context.env);
+    const i = data.photos.findIndex(function (x) { return x.id === b.id; });
+    if (i < 0) return json({ ok: false, msg: '照片不存在' }, 404);
+    const f = data.photos[i].f;
+    data.photos.splice(i, 1);
+    await writeSite(context.env, sha, data, 'admin: 删除照片');
+    if (f) { try { await delFile(context.env, 'photos/' + f); } catch (e) { } }
+    return json({ ok: true, photos: data.photos });
+  } catch (e) {
+    return json({ ok: false, msg: e.message }, 500);
+  }
+}

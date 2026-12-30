@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>后台 · 个人主页</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='13' r='7' fill='%23eaf1fa'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<!-- 登录 -->
+<div class="gate" id="gate" hidden>
+  <form class="gate-card" id="loginForm">
+    <span class="gmark"><svg viewBox="0 0 24 24"><circle cx="12" cy="9.4" r="4.6" fill="currentColor"/><path d="M2 17.6c2.6-2 4.6-2 7.2 0s4.6 2 7.2 0 4-1.4 5.6 0" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/></svg></span>
+    <h1>后台</h1>
+    <p>输入账号与密码</p>
+    <input type="text" id="usr" placeholder="账号" autocomplete="username" value="江家宇">
+    <input type="password" id="pwd" placeholder="密码" autocomplete="current-password">
+    <button type="submit" class="btn-main">进入</button>
+    <p class="gate-msg" id="gateMsg"></p>
+  </form>
+</div>
+
+<!-- 主体 -->
+<div class="shell" id="shell" hidden>
+  <aside class="side">
+    <div class="side-brand">
+      <b>个人主页</b><em>ADMIN</em>
+    </div>
+    <nav class="side-nav">
+      <button class="on" data-panel="site"><i>01</i>基本信息</button>
+      <button data-panel="photos"><i>02</i>相册</button>
+      <button data-panel="notes"><i>03</i>手记</button>
+    </nav>
+    <div class="side-foot">
+      <a href="/" target="_blank" rel="noopener">看前台 ↗</a>
+      <button id="logout">退出</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h2 id="panelTitle">基本信息</h2>
+        <p id="panelSub">改完点保存就生效</p>
+      </div>
+      <div class="topbar-act">
+        <span class="save-state" id="saveState"></span>
+        <button class="btn-ghost" id="reload">重新载入</button>
+      </div>
+    </header>
+
+    <!-- 发布到公网 -->
+    <div class="pubbar" id="pubbar">
+      <div class="pbtxt" id="pubState">公网版：<b>检查中…</b></div>
+      <button class="pbbtn" id="publishBtn">发布到公网</button>
+    </div>
+
+    <!-- 基本信息 -->
+    <section class="panel on" id="panel-site">
+      <div class="form-grid">
+        <label class="fl"><span>名字</span><input id="f_name" maxlength="24"></label>
+        <label class="fl"><span>英文名</span><input id="f_en" maxlength="40"></label>
+        <label class="fl wide"><span>一句话身份</span><input id="f_role" maxlength="60"></label>
+        <label class="fl wide"><span>首屏介绍</span><textarea id="f_tagline" rows="3" maxlength="200"></textarea></label>
+        <label class="fl"><span>所在地</span><input id="f_location" maxlength="30"></label>
+        <label class="fl"><span>起始年份</span><input id="f_since" maxlength="8"></label>
+        <label class="fl"><span>邮箱</span><input id="f_email" maxlength="80"></label>
+        <label class="fl"><span>微信</span><input id="f_wechat" maxlength="40"></label>
+        <label class="fl wide"><span>关于我（一段一行）</span><textarea id="f_about" rows="7"></textarea></label>
+        <label class="fl"><span>署名</span><input id="f_signature" maxlength="40"></label>
+        <label class="fl"><span>页脚一句话</span><input id="f_footer" maxlength="60"></label>
+      </div>
+      <div class="panel-act"><button class="btn-main" id="saveSite">保存基本信息</button></div>
+    </section>
+
+    <!-- 相册 -->
+    <section class="panel" id="panel-photos">
+      <div class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" multiple hidden>
+        <b>把照片拖进来</b>
+        <p>也可以点击选择 · 支持 Ctrl+V 粘贴 · jpg / png / webp</p>
+        <div class="bar" id="bar" hidden><i></i><em></em></div>
+      </div>
+      <div class="photo-list" id="photoList"></div>
+      <p class="tip">排序即前台顺序；标题与一句话会显示在图片上。</p>
+    </section>
+
+    <!-- 手记 -->
+    <section class="panel" id="panel-notes">
+      <div class="note-add">
+        <div class="form-grid">
+          <label class="fl"><span>日期</span><input id="n_date" placeholder="2026.12.29"></label>
+          <label class="fl"><span>标题（可空）</span><input id="n_title" placeholder="标题"></label>
+          <label class="fl wide"><span>内容</span><textarea id="n_text" rows="4" placeholder="写点什么……"></textarea></label>
+        </div>
+        <div class="panel-act"><button class="btn-main" id="addNote">添加一条</button></div>
+      </div>
+      <div class="note-list" id="noteList"></div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="admin.js"></script>
+</body>
+</html>
