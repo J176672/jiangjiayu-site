@@ -43,7 +43,7 @@
 </style>
 </head>
 <body>
-<div class="bar"><b id="name">原图</b><span class="clock" id="clock">--:--:--</span><a class="open" id="open" href="#" target="_blank" rel="noopener" hidden>原文件 ↗</a></div>
+<div class="bar"><b id="name">原图</b><span class="clock" id="clock">--:--:--</span><a class="open" id="fs" href="#" hidden>全屏 ⛶</a><a class="open" id="open" href="#" target="_blank" rel="noopener" hidden>原文件 ↗</a></div>
 <div class="stage" id="stage"><p class="tip"><b>正在载入…</b></p></div>
 <script>
 (function () {
@@ -76,6 +76,32 @@
 
   var op = document.getElementById('open');
   op.href = u; op.hidden = false; op.download = true;
+
+  /* 视频：全屏 + 手机自动横屏（iOS 走原生播放器，系统自带横屏） */
+  if (isVid) {
+    var fsb = document.getElementById('fs');
+    fsb.hidden = false;
+    var isPhone = /Android|iPhone|iPod|iPad|Mobile|HarmonyOS/i.test(navigator.userAgent);
+    function goFull() {
+      var p = null;
+      try {
+        if (el.requestFullscreen) p = el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) { el.webkitRequestFullscreen(); p = Promise.resolve(); }
+        else if (el.webkitEnterFullscreen) { el.webkitEnterFullscreen(); return; }
+      } catch (e) { p = null; }
+      if (!p) return;
+      p.then(function () {
+        if (!isPhone) return;
+        var o = screen.orientation;
+        if (o && typeof o.lock === 'function') o.lock('landscape').catch(function () { });
+      }).catch(function () { });
+    }
+    fsb.addEventListener('click', function (e) { e.preventDefault(); goFull(); });
+    el.addEventListener('dblclick', goFull);
+    document.addEventListener('fullscreenchange', function () {
+      if (!document.fullscreenElement) { try { screen.orientation.unlock(); } catch (err) { } }
+    });
+  }
 })();
 </script>
 </body>

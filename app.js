@@ -745,7 +745,7 @@
     if (!projects.length) { box.innerHTML = '<p class="pnone">还没有项目。</p>'; return; }
     box.innerHTML = projects.map((p, i) => {
       const cover = p.cover ? `<img src="${esc(anyURL(p.cover, 'image'))}" alt="${esc(p.name || '')}" loading="lazy" decoding="async">` : '';
-      const vid = p.video ? `<video src="${esc(anyURL(p.video, 'video'))}" controls playsinline preload="metadata"></video>` : '';
+      const vid = p.video ? `<div class="vwrap"><video src="${esc(anyURL(p.video, 'video'))}" controls playsinline preload="metadata"></video><button class="fs-btn v-fs" type="button" aria-label="全屏播放" title="全屏（手机上会转成横屏）">⛶</button></div>` : '';
       const media = vid || cover || '<div class="pblank"><span>PROJECT ' + String(i + 1).padStart(2, '0') + '</span></div>';
       const link = safeLink(p.link);
       return `<article class="pcard rv" id="proj-${esc(p.id)}">
@@ -781,7 +781,43 @@
   /* =========================================================
      三、灯箱
      ========================================================= */
-  const lb = $('#lb'), lbImg = $('#lbImg'), lbVid = $('#lbVid');
+  /* ---------- 视频全屏 + 手机横屏 ---------- */
+  const IS_PHONE = /Android|iPhone|iPod|iPad|Mobile|HarmonyOS/i.test(navigator.userAgent);
+  function lockLandscape() {
+    const o = screen.orientation;
+    if (o && typeof o.lock === 'function') return o.lock('landscape').then(() => true).catch(() => false);
+    return Promise.resolve(false);
+  }
+  function unlockLandscape() {
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { }
+  }
+  /* 能全屏就全屏，进全屏后再把手机掰成横屏；iOS 走原生播放器，系统自带横屏 */
+  function goFull(v) {
+    if (!v) return;
+    let p = null;
+    try {
+      if (v.requestFullscreen) p = v.requestFullscreen();
+      else if (v.webkitRequestFullscreen) { v.webkitRequestFullscreen(); p = Promise.resolve(); }
+      else if (v.msRequestFullscreen) { v.msRequestFullscreen(); p = Promise.resolve(); }
+      else if (v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); return; }
+    } catch (e) { p = null; }
+    if (!p) { toast('这个浏览器不支持全屏播放'); return; }
+    p.then(() => {
+      if (!IS_PHONE) return;
+      lockLandscape().then((ok) => { if (!ok) toast('全屏了，把手机横过来就是横屏'); });
+    }).catch(() => { });
+  }
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) unlockLandscape(); });
+  document.addEventListener('webkitfullscreenchange', () => { if (!document.webkitFullscreenElement) unlockLandscape(); });
+  /* 项目区视频上的全屏键（内容是动态渲染的，用事件委托） */
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('.v-fs') : null;
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    goFull(b.parentNode ? b.parentNode.querySelector('video') : null);
+  });
+
+  const lb = $('#lb'), lbImg = $('#lbImg'), lbVid = $('#lbVid'), lbFs = $('#lbFs');
   let cur = 0;
   function openLB(i) {
     if (!photos[i]) return;
@@ -825,8 +861,10 @@
     $('#lbNote').textContent = bits.length ? bits.join(' · ') : (p.date || '');
     $('#lbIdx').textContent = cur + 1;
     $('#lbTot').textContent = photos.length;
+    if (lbFs) lbFs.hidden = !isV;
   }
   function closeLB() {
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { });
     lb.classList.remove('on');
     document.body.style.overflow = '';
     setTimeout(() => {
@@ -836,12 +874,18 @@
       lbVid.removeAttribute('src');
     }, 420);
   }
-  function step(d) { cur = (cur + d + photos.length) % photos.length; paintLB(); }
+  function step(d) {
+    /* 全屏里翻页会切到图片，先退全屏再说 */
+    if (document.fullscreenElement && document.exitFullscreen) { document.exitFullscreen().catch(() => { }); }
+    cur = (cur + d + photos.length) % photos.length; paintLB();
+  }
 
   if (lb) {
     $('#lbClose').addEventListener('click', closeLB);
     $('#lbPrev').addEventListener('click', () => step(-1));
     $('#lbNext').addEventListener('click', () => step(1));
+    if (lbFs) lbFs.addEventListener('click', (e) => { e.stopPropagation(); goFull(lbVid); });
+    lbVid.addEventListener('dblclick', (e) => { e.stopPropagation(); goFull(lbVid); });
     lb.addEventListener('click', (e) => { if (e.target === lb) closeLB(); });
     document.addEventListener('keydown', (e) => {
       if (lb.hidden) return;

@@ -503,6 +503,28 @@ a{color:inherit;text-decoration:none}
 .lb-fig>video{max-width:100%;max-height:76vh;width:auto;height:auto;border-radius:2px;background:#000;box-shadow:0 40px 90px rgba(0,0,0,.7)}
 .lb-fig>video[hidden],.lb-fig>img[hidden]{display:none}
 
+/* ---- 视频全屏键 ---- */
+.fs-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:38px;height:38px;padding:0;border-radius:999px;
+  border:1px solid rgba(223,234,255,.3);background:rgba(8,12,20,.66);
+  color:#eaf2ff;font-size:15px;line-height:1;cursor:pointer;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  transition:background .28s,border-color .28s;
+}
+.fs-btn:hover{background:rgba(223,234,255,.16);border-color:rgba(223,234,255,.55)}
+.fs-btn[hidden]{display:none}
+.lb-fs{position:fixed;z-index:34;right:26px;top:78px}
+.vwrap{position:relative;width:100%}
+.vwrap>video{display:block;width:100%;height:auto;border-radius:2px;background:#000}
+.vwrap>.v-fs{position:absolute;right:10px;top:10px;z-index:3}
+/* 真全屏时画面铺满、黑底、不裁切 */
+video:fullscreen,video:-webkit-full-screen{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;background:#000;border-radius:0;box-shadow:none}
+@media (max-width:760px){
+  .lb-fs{right:14px;top:62px;width:36px;height:36px}
+  .vwrap>.v-fs{right:8px;top:8px;width:34px;height:34px}
+}
+
 /* 手机端目录：从导航条下方落下一张紧凑卡片，不再整屏盖住页面 */
 @media (max-width:760px){
   .nav-links{
