@@ -34,6 +34,7 @@
       <button data-panel="projects"><i>02</i>项目</button>
       <button data-panel="photos"><i>03</i>相册</button>
       <button data-panel="notes"><i>04</i>手记</button>
+      <button data-panel="logs"><i>05</i>打开记录</button>
     </nav>
     <div class="side-foot">
       <a href="/" target="_blank" rel="noopener">看前台 ↗</a>
@@ -143,6 +144,21 @@
         <div class="panel-act"><button class="btn-main" id="addNote">添加一条</button></div>
       </div>
       <div class="note-list" id="noteList"></div>
+    </section>
+
+    <!-- 打开记录 -->
+    <section class="panel" id="panel-logs">
+      <div class="log-bar">
+        <div class="log-tabs" id="logTabs">
+          <button class="on" data-days="1">今天</button>
+          <button data-days="7">近 7 天</button>
+          <button data-days="0">全部</button>
+        </div>
+        <span class="log-sum" id="logSum">—</span>
+        <button class="btn-ghost" id="logReload">刷新</button>
+      </div>
+      <div class="log-list" id="logList"><p class="log-empty">正在读取…</p></div>
+      <p class="log-tip" id="logTip">这里记的是从后台进来的每一次打开和改动：谁、什么时间、从哪里（IP / 地点 / 设备）、做了什么。最多留最近 600 条。</p>
     </section>
   </main>
 </div>

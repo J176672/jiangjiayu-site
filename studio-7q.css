@@ -251,3 +251,42 @@ a{color:inherit;text-decoration:none}
   .proj-add{padding:14px}
 }
 
+
+/* ---------- 打开记录 ---------- */
+.log-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.log-tabs{display:flex;gap:6px}
+.log-tabs button{
+  padding:6px 14px;border:1px solid var(--line);border-radius:999px;font-size:12px;letter-spacing:.1em;
+  color:var(--dim);background:rgba(0,0,0,.18);transition:.28s var(--ease);
+}
+.log-tabs button:hover{color:var(--ink);border-color:rgba(207,227,244,.35)}
+.log-tabs button.on{background:rgba(207,227,244,.92);border-color:rgba(207,227,244,.92);color:#0b1016}
+.log-sum{margin-left:auto;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--mute)}
+.log-list{display:flex;flex-direction:column;gap:1px;border-top:1px solid var(--line)}
+.lrow{
+  display:grid;grid-template-columns:112px 84px 200px 92px minmax(0,1fr);gap:14px;align-items:center;
+  padding:11px 12px;border-bottom:1px solid rgba(207,227,244,.07);font-size:12.5px;transition:.25s;
+}
+.lrow:hover{background:rgba(207,227,244,.035)}
+.lrow .lt{font-family:var(--mono);font-size:11.5px;color:var(--mute);letter-spacing:.04em}
+.lrow .lwho{color:var(--ink);letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .lwhere{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lrow .lwhere b{font-weight:400;color:var(--dim);letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .lwhere span{font-family:var(--mono);font-size:10.5px;color:rgba(207,227,244,.35);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .lact{color:var(--dim);letter-spacing:.08em;white-space:nowrap}
+.lrow.add .lact{color:#8fc7a8}
+.lrow.del .lact{color:#e0a3a3}
+.lrow.bad .lact{color:#e06f6f}
+.lrow .ltar{color:rgba(207,227,244,.62);letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-empty{padding:26px 4px;font-size:12.5px;color:var(--mute);letter-spacing:.1em}
+.log-tip{margin-top:14px;font-size:11.5px;line-height:1.9;color:rgba(207,227,244,.3);letter-spacing:.06em}
+
+@media (max-width:640px){
+  .lrow{grid-template-columns:1fr;gap:3px;padding:12px 10px}
+  .lrow .lt{order:1}
+  .lrow .lwho{order:2}
+  .lrow .lwhere{order:3;flex-direction:row;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .lrow .lact{order:4}
+  .lrow .ltar{order:5;white-space:normal}
+  .log-sum{margin-left:0}
+}

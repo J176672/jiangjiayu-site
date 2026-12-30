@@ -640,13 +640,61 @@
     } catch (err) { toast(err.message, true); }
   });
 
+  /* ---------- 打开记录 ---------- */
+  let logDays = 1;
+  function fmtTime(t) {
+    const d = new Date(t), p = n => (n < 10 ? '0' + n : '' + n);
+    return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function actCls(a) {
+    if (/失败/.test(a)) return 'bad';
+    if (/删除/.test(a)) return 'del';
+    if (/新增|登录|打开后台/.test(a)) return 'add';
+    return '';
+  }
+  async function loadLogs() {
+    const box = $('#logList');
+    if (!box) return;
+    box.innerHTML = '<p class="log-empty">正在读取…</p>';
+    try {
+      const d = await api('/api/admin/logs?days=' + logDays);
+      const list = d.logs || [];
+      if ($('#logTip')) {
+        $('#logTip').textContent = d.mode === 'cloud'
+          ? '公网后台只记改动（新增 / 修改 / 删除 / 排序 / 分类）：登录和单纯打开不单独记录，避免每打开一次就多触发一次云端构建。地点由 Cloudflare 直接给出。最多留最近 300 条。'
+          : '这里记的是从后台进来的每一次打开和改动：谁、什么时间、从哪里（IP / 地点 / 设备）、做了什么。最多留最近 600 条。';
+      }
+      if ($('#logSum')) $('#logSum').textContent = '共 ' + (d.total || 0) + ' 条 · 本屏 ' + list.length + ' 条';
+      if (!list.length) { box.innerHTML = '<p class="log-empty">这个时间段还没有记录。</p>'; return; }
+      box.innerHTML = list.map(x =>
+        '<div class="lrow ' + actCls(x.act) + '">'
+        + '<div class="lt">' + fmtTime(x.t) + '</div>'
+        + '<div class="lwho">' + esc(x.who) + '</div>'
+        + '<div class="lwhere"><b>' + esc(x.loc || '查询中…') + '</b><span>' + esc(x.ip || '') + (x.dev ? ' · ' + esc(x.dev) : '') + '</span></div>'
+        + '<div class="lact">' + esc(x.act) + '</div>'
+        + '<div class="ltar">' + esc(x.target || '') + '</div>'
+        + '</div>').join('');
+    } catch (err) {
+      box.innerHTML = '<p class="log-empty">读取失败：' + esc(err.message) + '</p>';
+    }
+  }
+  if ($('#logTabs')) {
+    $$('#logTabs button').forEach(b => b.addEventListener('click', () => {
+      $$('#logTabs button').forEach(x => x.classList.toggle('on', x === b));
+      logDays = Number(b.dataset.days) || 0;
+      loadLogs();
+    }));
+    $('#logReload').addEventListener('click', () => { loadLogs(); toast('已刷新'); });
+  }
+
   /* ---------- 面板切换 ---------- */
-  const titles = { site: ['基本信息', '改完点保存就生效'], projects: ['项目', '新增并命名项目，前台导航里会自动出现二级菜单'], photos: ['相册', '拖拽或粘贴上传照片/视频，排序即前台顺序'], notes: ['手记', '点开就能直接改，失焦自动保存'] };
+  const titles = { site: ['基本信息', '改完点保存就生效'], projects: ['项目', '新增并命名项目，前台导航里会自动出现二级菜单'], photos: ['相册', '拖拽或粘贴上传照片/视频，排序即前台顺序'], notes: ['手记', '点开就能直接改，失焦自动保存'], logs: ['打开记录', '谁、什么时候、从哪里打开和改了什么'] };
   $$('.side-nav button').forEach(b => b.addEventListener('click', () => {
     $$('.side-nav button').forEach(x => x.classList.toggle('on', x === b));
     $$('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + b.dataset.panel));
     const t = titles[b.dataset.panel];
     $('#panelTitle').textContent = t[0]; $('#panelSub').textContent = t[1];
+    if (b.dataset.panel === 'logs') loadLogs();
   }));
 
   $('#logout').addEventListener('click', async () => {

@@ -1,4 +1,4 @@
-import { json, authed, readSite, writeSite, delFile } from '../../../_lib.js';
+import { json, authed, readSite, writeSite, delFile, makeLog, pushLog } from '../../../_lib.js';
 import { cosDeleteByURL } from '../cos.js';
 
 export async function onRequestPost(context) {
@@ -13,6 +13,7 @@ export async function onRequestPost(context) {
     const f = it.f;
     const dir = it.type === 'video' ? 'videos/' : 'photos/';
     data.photos.splice(i, 1);
+    pushLog(data, makeLog(context, it.type === 'video' ? '删除视频' : '删除照片', '「' + (it.title || '未命名') + '」'));
     await writeSite(context.env, sha, data, 'admin: 删除照片');
     if (f) {
       if (/^https?:\/\//.test(f)) { try { await cosDeleteByURL(context.env, f); } catch (e) { } }

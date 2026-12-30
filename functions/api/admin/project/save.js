@@ -1,4 +1,4 @@
-import { json, authed, readSite, writeSite, delFile } from '../../../_lib.js';
+import { json, authed, readSite, writeSite, delFile, makeLog, pushLog } from '../../../_lib.js';
 import { cosDeleteByURL } from '../cos.js';
 
 export async function onRequestPost(context) {
@@ -16,6 +16,7 @@ export async function onRequestPost(context) {
       const oldCover = it.cover || '', oldVideo = it.video || '';
       KEYS.forEach(function (k) { if (b[k] !== undefined) it[k] = String(b[k]).slice(0, 400); });
       if (!String(it.name || '').trim()) it.name = '未命名项目';
+      pushLog(data, makeLog(context, '修改项目', '「' + String(it.name).slice(0, 24) + '」'));
       await writeSite(context.env, sha, data, 'admin: 更新项目 ' + it.name);
       if (oldCover && oldCover !== it.cover) {
         if (/^https?:\/\//.test(oldCover)) { try { await cosDeleteByURL(context.env, oldCover); } catch (e) { } }
@@ -40,6 +41,7 @@ export async function onRequestPost(context) {
       video: String(b.video || '')
     };
     data.projects.push(it);
+    pushLog(data, makeLog(context, '新增项目', '「' + String(it.name).slice(0, 24) + '」'));
     await writeSite(context.env, sha, data, 'admin: 新增项目 ' + it.name);
     return json({ ok: true, id: it.id, projects: data.projects });
   } catch (e) {

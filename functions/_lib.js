@@ -123,20 +123,72 @@ export async function authed(context) {
   return await checkToken(context.env, cookieGet(context.request, 'psid'));
 }
 
+/* ---------- 打开 / 操作记录（公网版） ---------- */
+export const LOG_MAX = 300;
+
 /* 读当前 site.json 的完整数据 */
 export async function readSite(env) {
   const f = await getFile(env, 'site.json');
-  if (!f) return { sha: null, data: { site: {}, photos: [], notes: [], projects: [], cats: [] } };
-  let data = { site: {}, photos: [], notes: [], projects: [], cats: [] };
+  if (!f) return { sha: null, data: { site: {}, photos: [], notes: [], projects: [], cats: [], logs: [] } };
+  let data = { site: {}, photos: [], notes: [], projects: [], cats: [], logs: [] };
   try {
     const j = JSON.parse(f.text);
     data = {
       site: j.site || {}, photos: j.photos || [], notes: j.notes || [],
       projects: Array.isArray(j.projects) ? j.projects : [],
-      cats: Array.isArray(j.cats) ? j.cats.filter(function (x) { return typeof x === 'string' && x.trim(); }) : []
+      cats: Array.isArray(j.cats) ? j.cats.filter(function (x) { return typeof x === 'string' && x.trim(); }) : [],
+      logs: Array.isArray(j.logs) ? j.logs.filter(function (x) { return x && x.t; }).slice(0, LOG_MAX) : []
     };
   } catch (e) { }
   return { sha: f.sha, data: data };
+}
+
+/* ---------- 打开 / 操作记录（公网版） ---------- */
+
+function uaBrief(ua) {
+  const s = String(ua || '');
+  let os = '';
+  if (/iPhone/.test(s)) os = 'iPhone';
+  else if (/iPad/.test(s)) os = 'iPad';
+  else if (/Android/.test(s)) os = '安卓';
+  else if (/Windows/.test(s)) os = 'Windows';
+  else if (/Macintosh|Mac OS X/.test(s)) os = 'Mac';
+  else if (/Linux/.test(s)) os = 'Linux';
+  let br = '';
+  if (/Electron/.test(s)) br = '客户端';
+  else if (/Edg\//.test(s)) br = 'Edge';
+  else if (/MicroMessenger/.test(s)) br = '微信';
+  else if (/Chrome\//.test(s)) br = 'Chrome';
+  else if (/Safari\//.test(s)) br = 'Safari';
+  else if (/Firefox\//.test(s)) br = 'Firefox';
+  return [os, br].filter(Boolean).join(' · ') || '未知设备';
+}
+
+/* 生成一条记录：Cloudflare 自带 IP 与国家/省份/城市（request.cf），不用外部查询 */
+export function makeLog(context, act, target, who) {
+  const req = context.request;
+  let cf = {};
+  try { cf = req.cf || {}; } catch (e) { }
+  const ip = String(req.headers.get('CF-Connecting-IP') || '').replace(/^::ffff:/, '');
+  const cc = String(cf.country || '');
+  const loc = [cc === 'CN' ? '' : cc, cf.region, cf.city].filter(Boolean).join(' ') || (ip ? '未识别' : '未知');
+  return {
+    id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    t: Date.now(),
+    who: String(who || context.env.ADMIN_USER || '管理员'),
+    ip: ip,
+    dev: uaBrief(req.headers.get('User-Agent')),
+    act: String(act || '').slice(0, 40),
+    target: String(target || '').slice(0, 200),
+    loc: loc
+  };
+}
+
+/* 把记录塞进 data.logs（与内容同一次提交，不额外触发构建） */
+export function pushLog(data, entry) {
+  if (!Array.isArray(data.logs)) data.logs = [];
+  data.logs.unshift(entry);
+  if (data.logs.length > LOG_MAX) data.logs.length = LOG_MAX;
 }
 
 /* 分类名规整：去空白、去重、限长、限个数 */
@@ -154,7 +206,8 @@ export function normCats(list) {
 export async function writeSite(env, sha, data, message) {
   const body = JSON.stringify({
     site: data.site || {}, photos: data.photos || [], notes: data.notes || [],
-    projects: data.projects || [], cats: data.cats || []
+    projects: data.projects || [], cats: data.cats || [],
+    logs: Array.isArray(data.logs) ? data.logs.slice(0, LOG_MAX) : []
   });
   return await putFile(env, 'site.json', b64encodeText(body), message || 'admin: 更新内容', sha);
 }

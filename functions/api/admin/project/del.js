@@ -1,4 +1,4 @@
-import { json, authed, readSite, writeSite, delFile } from '../../../_lib.js';
+import { json, authed, readSite, writeSite, delFile, makeLog, pushLog } from '../../../_lib.js';
 import { cosDeleteByURL } from '../cos.js';
 
 export async function onRequestPost(context) {
@@ -11,6 +11,7 @@ export async function onRequestPost(context) {
     const i = data.projects.findIndex(function (x) { return x.id === b.id; });
     if (i < 0) return json({ ok: false, msg: '项目不存在' }, 404);
     const it = data.projects.splice(i, 1)[0];
+    pushLog(data, makeLog(context, '删除项目', '「' + String(it.name || '未命名').slice(0, 24) + '」'));
     await writeSite(context.env, sha, data, 'admin: 删除项目 ' + (it.name || ''));
     if (it.cover) {
       if (/^https?:\/\//.test(it.cover)) { try { await cosDeleteByURL(context.env, it.cover); } catch (e) { } }
