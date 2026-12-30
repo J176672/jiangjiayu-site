@@ -473,12 +473,18 @@
     /* 分行：先按「铺满整宽」 greedy 切，再处理孤图——
        中间某行只剩 1 张时从上一行借一张过来，避免一行只放一张、右边空一大块 */
     const groups = [];
+    /* 一行最多几张：手机上别把 4 张挤成 80px 的小方块，桌面也别一排放到 7 张 */
+    const maxN = vw < 620 ? 3 : (vw < 1080 ? 4 : 6);
     let i = 0;
     while (i < photos.length) {
       let sum = 0, n = 0;
       while (i + n < photos.length) {
         sum += ratios[i + n]; n++;
         if (sum * target + G * (n - 1) >= W) break;
+        /* 到了张数上限：只有按这个张数排出来的高度还看得过去才截断，
+           否则继续多吃一张（避免一排全是超宽图时高度被压成条） */
+        if (n >= maxN && (W - G * (n - 1)) / sum >= target * 0.86) break;
+        if (n >= maxN + 3) break;
       }
       const g = [];
       for (let k = 0; k < n; k++) g.push(i + k);
