@@ -20,9 +20,9 @@ function pathOf(key) {
   return '/' + String(key).split('/').map((p) => qsEnc(p)).join('/');
 }
 
-async function signGet(env, key) {
+async function signGet(env, key, ttl) {
   const now = Math.floor(Date.now() / 1000);
-  const keyTime = (now - 60) + ';' + (now + 600);
+  const keyTime = (now - 60) + ';' + (now + (ttl || 600));
   const pathname = pathOf(key);
   const httpString = 'get\n' + pathname + '\n\n' + 'host=' + qsEnc(String(env.COS_HOST).replace(/^https?:\/\//, '').replace(/\/+$/, '')) + '\n';
   const signKey = hex(await hmacSha1(enc.encode(env.COS_SECRET_KEY), keyTime));
@@ -64,6 +64,9 @@ export async function onRequestGet(context) {
   const base = String(env.COS_HOST || '').replace(/\/+$/, '');
   const key = keyOf(f, base);
   if (!key) return json({ ok: false, msg: '不是私密对象' }, 400);
-  const url = await signGet(env, key);
-  return json({ ok: true, url: url, ttl: 600 });
+  /* 相册加载用 600 秒；「直链」给别人看时最多放宽到 1 小时 */
+  const want = Number(u.searchParams.get('ttl')) || 600;
+  const ttl = Math.min(Math.max(want, 60), 3600);
+  const url = await signGet(env, key, ttl);
+  return json({ ok: true, url: url, ttl: ttl });
 }

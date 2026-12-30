@@ -350,6 +350,7 @@
       <figure class="ph${isV ? ' is-vid' : ''}${needSign ? ' wait' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || (isV ? '短片' : '照片'))}">
         ${media}
         <span class="no">${String(i + 1).padStart(2, '0')}</span>
+        ${needSign ? `<button class="glink" type="button" data-f="${esc(p.f)}" title="在新标签页打开这张的原图直链（30 分钟内有效）">直链 ↗</button>` : ''}
         <div class="ov"><b>${esc(p.title || '')}</b><em>${esc(p.date || '')}</em></div>
       </figure>`;
   }
@@ -438,6 +439,12 @@
       el.addEventListener('click', () => openLB(+el.dataset.i));
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLB(+el.dataset.i); } });
     });
+    /* 私密卡片的「直链」：点它直接在新标签页打开签名原图，同时把链接复制到剪贴板 */
+    $$('.glink', box).forEach(b => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      privOpenLink(b.dataset.f);
+    }));
   }
 
   function renderGallery(list, list2) {
@@ -544,6 +551,48 @@
         return d.url;
       })
       .catch(function () { return ''; });
+  }
+
+  /* 直链：有效期给长一点（30 分钟），够发给别人当下看，又不会长期挂着 */
+  function privLinkOne(f) {
+    var tk = privTokGet();
+    if (!tk) return Promise.resolve('');
+    return fetch('/api/priv/sign?token=' + encodeURIComponent(tk) + '&ttl=1800&f=' + encodeURIComponent(f))
+      .then(function (r) { return r.json(); })
+      .then(function (d) { return (d && d.ok && d.url) ? d.url : ''; })
+      .catch(function () { return ''; });
+  }
+
+  function privOpenLink(f) {
+    /* 先占个窗口，异步取到地址再填；取到之后如果窗口被拦，就用 a[target=_blank] 再试一次，
+       两次都失败也绝不把当前相册页跳走，只把链接复制好 */
+    var w = null;
+    try { w = window.open('', '_blank'); } catch (e) { w = null; }
+    privLinkOne(f).then(function (u) {
+      if (!u) {
+        if (w) { try { w.close(); } catch (e) { } }
+        toast('直链取不到，重新输入一次密码再试');
+        privSet(false);
+        return;
+      }
+      var opened = false;
+      if (w && !w.closed) { try { w.location.href = u; opened = true; } catch (e) { opened = false; } }
+      if (!opened) {
+        var a = document.createElement('a');
+        a.href = u; a.target = '_blank'; a.rel = 'noopener';
+        a.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(a);
+        try { a.click(); opened = true; } catch (e) { opened = false; }
+        setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 500);
+      }
+      var copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(u); copied = true; }
+      } catch (e) { }
+      toast(opened
+        ? ('已打开这张的原图直链' + (copied ? '，链接也复制好了' : '') + '（30 分钟内有效）')
+        : (copied ? '直链已复制（30 分钟内有效），粘贴到浏览器就能打开' : '直链：' + u));
+    });
   }
 
   function privBox() {
@@ -741,6 +790,17 @@
     $('#lbNote').textContent = bits.length ? bits.join(' · ') : (p.date || '');
     $('#lbIdx').textContent = cur + 1;
     $('#lbTot').textContent = photos.length;
+    /* 灯箱里的直链：私密项才出现，点了在新标签页打开原图 */
+    const lk = $('#lbLink');
+    if (lk) {
+      lk.hidden = true;
+      lk.removeAttribute('href');
+      if (needSign) {
+        lk.hidden = false;
+        lk.dataset.f = p.f;
+        privLinkOne(p.f).then((u) => { if (u && photos[cur] === p) lk.href = u; });
+      }
+    }
   }
   function closeLB() {
     lb.classList.remove('on');
@@ -759,6 +819,11 @@
     $('#lbPrev').addEventListener('click', () => step(-1));
     $('#lbNext').addEventListener('click', () => step(1));
     lb.addEventListener('click', (e) => { if (e.target === lb) closeLB(); });
+    const lkEl = $('#lbLink');
+    if (lkEl) lkEl.addEventListener('click', (e) => {
+      /* 地址还没签回来就被点：改走同一个开新页逻辑，别让它变成无效点击 */
+      if (!lkEl.getAttribute('href')) { e.preventDefault(); privOpenLink(lkEl.dataset.f || ''); }
+    });
     document.addEventListener('keydown', (e) => {
       if (lb.hidden) return;
       if (e.key === 'Escape') closeLB();
