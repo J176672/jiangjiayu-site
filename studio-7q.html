@@ -131,10 +131,21 @@
     <!-- 相册 -->
     <section class="panel" id="panel-photos">
       <div class="drop" id="drop">
-        <input type="file" id="file" accept="image/*,video/*" multiple hidden>
+        <input type="file" id="file" multiple hidden>
         <b>把照片 / 视频拖进来</b>
-        <p>也可以点击选择 · 支持 Ctrl+V 粘贴 · 图片 jpg/png/webp · 视频 mp4/mov（单个最大 1GB，原样直传）</p>
+        <p>也可以点这里多选（照片、视频能混着选）· 支持 Ctrl+V 粘贴 · 图片 jpg/png/webp · 视频 mp4/mov（单个最大 1GB，原样直传）</p>
         <div class="bar" id="bar" hidden><i></i><em></em></div>
+      </div>
+      <div class="qbox" id="qbox" hidden>
+        <div class="qhead">
+          <b>待上传 <span id="qN">0</span> 个 · <span id="qSz">0 KB</span></b>
+          <span class="qskip" id="qSkip"></span>
+          <label class="qall">统一归到 <select class="catsel" id="qCat"></select></label>
+          <button class="btn-main" id="qGo">开始上传</button>
+          <button class="btn-ghost" id="qClear">清空</button>
+        </div>
+        <p class="qtip">每一行可以单独改分类；「开始上传」才会真的传，传失败的会留在列表里让你重试。</p>
+        <div class="qlist" id="qlist"></div>
       </div>
       <div class="catbar">
         <div class="catrow">
@@ -146,7 +157,7 @@
         <div class="catrow">
           <span class="catlab">上传到</span>
           <select class="catsel" id="upCat"></select>
-          <span class="catnote">拖进来 / 粘贴的都会归到这个分类，之后每张还能单独改</span>
+          <span class="catnote">选文件时先按这个分类入队，进入队列后每一行还能单独改</span>
         </div>
       </div>
       <div class="photo-list" id="photoList"></div>

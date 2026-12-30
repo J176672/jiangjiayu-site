@@ -140,6 +140,14 @@
         '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
       sel.value = (cur && cats.indexOf(cur) >= 0) ? cur : '';
     }
+    /* 待上传队列里的「统一归到」也跟着分类表走，别留下已经不存在的分类 */
+    const qsel = $('#qCat');
+    if (qsel) {
+      const qcur = qsel.value;
+      qsel.innerHTML = '<option value="">未分类</option>' + cats.map(c =>
+        '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+      qsel.value = (qcur && cats.indexOf(qcur) >= 0) ? qcur : '';
+    }
   }
 
   async function saveCats(next, msg, rename) {
@@ -443,65 +451,156 @@
 
   function upCat() { const el = $('#upCat'); return el ? el.value : ''; }
 
-  async function uploadFiles(files) {
-    const list = Array.prototype.slice.call(files).filter(f => /^image\//.test(f.type) || /^video\//.test(f.type));
-    if (!list.length) { toast('只支持图片或视频', true); return; }
+  /* ---------- 待上传队列：一次多选照片+视频，先归类、再统一上传 ---------- */
+  const Q = [];
+  let uploading = false;
+
+  function fmtSize(n) {
+    n = Number(n) || 0;
+    return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+
+  function catOptions(val) {
+    return '<option value="">未分类</option>' + cats.map(c =>
+      '<option value="' + esc(c) + '"' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+  }
+
+  function renderQueue() {
+    const box = $('#qbox');
+    if (!box) return;
+    box.hidden = !Q.length;
+    if (!Q.length) {
+      const l = $('#qlist'); if (l) l.innerHTML = '';
+      const sp = $('#qSkip'); if (sp) sp.textContent = '';
+      return;
+    }
+    $('#qN').textContent = Q.length;
+    $('#qSz').textContent = fmtSize(Q.reduce((s, x) => s + (x.f.size || 0), 0));
+    const list = $('#qlist');
+    list.innerHTML = Q.map((x, i) => {
+      const isV = /^video\//.test(x.f.type);
+      let thumb;
+      if (isV) thumb = '<span class="qico">▶</span>';
+      else {
+        try { x.url = x.url || URL.createObjectURL(x.f); thumb = '<img src="' + x.url + '" alt="">'; }
+        catch (e) { thumb = ''; }
+      }
+      return '<div class="qrow' + (x.bad ? ' bad' : '') + '" data-i="' + i + '">'
+        + '<span class="qthumb">' + thumb + '</span>'
+        + '<span class="qname" title="' + esc(x.f.name) + '">' + esc(x.f.name) + '<em>' + fmtSize(x.f.size) + '</em></span>'
+        + '<select class="catsel qcat" data-i="' + i + '">' + catOptions(x.cat) + '</select>'
+        + '<button class="qx" data-i="' + i + '" title="从队列里移除">×</button>'
+        + '</div>';
+    }).join('');
+  }
+
+  function queueFiles(files) {
+    const arr = Array.prototype.slice.call(files || []);
+    if (!arr.length) return;
+    const ok = arr.filter(f => /^image\//.test(f.type) || /^video\//.test(f.type));
+    if (!ok.length) { toast('只收图片或视频，别的类型没加进来', true); return; }
+    const skipEl = $('#qSkip');
+    if (skipEl) skipEl.textContent = ok.length < arr.length ? ('另有 ' + (arr.length - ok.length) + ' 个不是图片/视频，已跳过') : '';
+    const cat = upCat();
+    ok.forEach(f => Q.push({ f: f, cat: cat, ok: false, bad: false }));
+    renderQueue();
+    const box = $('#qbox');
+    if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function startQueue() {
+    if (uploading || !Q.length) return;
+    uploading = true;
+    const go = $('#qGo');
+    if (go) { go.disabled = true; go.textContent = '上传中…'; }
     const bar = $('#bar'), fill = $('#bar i'), lab = $('#bar em');
-    bar.hidden = false;
+    bar.hidden = false; fill.style.width = '0';
     const today = new Date();
     const date = today.getFullYear() + '.' + String(today.getMonth() + 1).padStart(2, '0') + '.' + String(today.getDate()).padStart(2, '0');
-    const items = [];
-    let done = 0, okN = 0;
-    for (const f of list) {
-      const isV = /^video\//.test(f.type);
-      if (isV && !COS.enabled && f.size > MAXV) { toast(f.name + '：视频超过 20MB，先压缩一下再传', true); done++; continue; }
-      const tag = '上传 ' + (done + 1) + '/' + list.length + ' · ' + f.name;
+    const items = [], failed = [];
+    const total = Q.length;
+    let done = 0;
+    for (const x of Q) {
+      const f = x.f, isV = /^video\//.test(f.type);
+      x.bad = false;
+      if (isV && !COS.enabled && f.size > MAXV) { x.bad = true; failed.push(f.name + '：视频超过 20MB'); done++; continue; }
+      lab.textContent = '上传 ' + (done + 1) + '/' + total + ' · ' + f.name + ' · 0%';
+      fill.style.width = Math.round((done / total) * 100) + '%';
       try {
         let up = f, w = 0, h = 0, kind = 'image';
-        if (isV) {
-          const s = await videoSize(f); w = s.w; h = s.h; kind = 'video';
-        } else {
-          const s = await shrink(f); up = s.file; w = s.w; h = s.h;
-        }
-        lab.textContent = tag + ' · 0%';
-        fill.style.width = Math.round((done / list.length) * 100) + '%';
+        if (isV) { const s = await videoSize(f); w = s.w; h = s.h; kind = 'video'; }
+        else { const s = await shrink(f); up = s.file; w = s.w; h = s.h; }
         const d = await upOne(up, w, h, (p) => {
-          fill.style.width = Math.round(((done + p) / list.length) * 100) + '%';
-          lab.textContent = tag + ' · ' + Math.round(p * 100) + '%';
+          fill.style.width = Math.round(((done + p) / total) * 100) + '%';
+          lab.textContent = '上传 ' + (done + 1) + '/' + total + ' · ' + f.name + ' · ' + Math.round(p * 100) + '%';
         }, kind);
         items.push({
           f: d.f, w: d.w || w, h: d.h || h, type: kind,
-          title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: '', cat: upCat()
+          title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: '', cat: x.cat || ''
         });
-        fill.style.width = Math.round(((done + 1) / list.length) * 100) + '%';
-      } catch (e) { toast(f.name + '：' + e.message, true); }
+        x.ok = true;
+      } catch (e) { x.bad = true; failed.push(f.name + '：' + e.message); }
       done++;
+      fill.style.width = Math.round((done / total) * 100) + '%';
     }
     /* 一批只提交一次：少一轮往返，也少一次公网重建 */
     if (items.length) {
       lab.textContent = '保存中 · ' + items.length + ' 个';
       try {
-        const r = await api('/api/admin/photo/save', { items });
-        photos = r.photos; okN = items.length; renderPhotos(); renderCats();
+        const r = await api('/api/admin/photo/save', { items: items });
+        photos = r.photos; renderPhotos(); renderCats();
       } catch (e) { toast('保存失败：' + e.message, true); }
     }
+    /* 成功的出队，失败的留在列表里能直接重试 */
+    for (let i = Q.length - 1; i >= 0; i--) {
+      if (Q[i].ok) { try { if (Q[i].url) URL.revokeObjectURL(Q[i].url); } catch (e) { } Q.splice(i, 1); }
+    }
+    renderQueue();
     fill.style.width = '100%';
-    lab.textContent = items.length ? ('完成 ' + items.length + ' 个') : '没传成功';
-    setTimeout(() => { bar.hidden = true; fill.style.width = '0'; }, 1400);
+    lab.textContent = items.length
+      ? ('完成 ' + items.length + ' 个' + (failed.length ? '，' + failed.length + ' 个失败' : ''))
+      : '没传成功';
+    setTimeout(() => { bar.hidden = true; fill.style.width = '0'; }, 1600);
+    uploading = false;
+    if (go) { go.disabled = false; go.textContent = '开始上传'; }
+    if (failed.length) toast('有 ' + failed.length + ' 个没成功，留在列表里可以重试', true);
+    else if (items.length) toast('已上传 ' + items.length + ' 个');
   }
 
   const drop = $('#drop'), fileInp = $('#file');
   drop.addEventListener('click', () => fileInp.click());
-  fileInp.addEventListener('change', () => { uploadFiles(fileInp.files); fileInp.value = ''; });
+  fileInp.addEventListener('change', () => { queueFiles(fileInp.files); fileInp.value = ''; });
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files) uploadFiles(e.dataTransfer.files); });
+  drop.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files) queueFiles(e.dataTransfer.files); });
+  if ($('#qGo')) $('#qGo').addEventListener('click', startQueue);
+  if ($('#qClear')) $('#qClear').addEventListener('click', () => {
+    Q.forEach(x => { try { if (x.url) URL.revokeObjectURL(x.url); } catch (e) { } });
+    Q.length = 0; renderQueue();
+  });
+  if ($('#qCat')) $('#qCat').addEventListener('change', (e) => {
+    const v = e.target.value;
+    Q.forEach(x => { x.cat = v; });
+    renderQueue();
+  });
+  if ($('#qlist')) {
+    $('#qlist').addEventListener('change', (e) => {
+      const sel = e.target.closest('.qcat'); if (!sel) return;
+      const i = +sel.dataset.i; if (Q[i]) { Q[i].cat = sel.value; Q[i].bad = false; }
+    });
+    $('#qlist').addEventListener('click', (e) => {
+      const b = e.target.closest('.qx'); if (!b) return;
+      const i = +b.dataset.i;
+      if (Q[i]) { try { if (Q[i].url) URL.revokeObjectURL(Q[i].url); } catch (err) { } Q.splice(i, 1); }
+      renderQueue();
+    });
+  }
   document.addEventListener('paste', (e) => {
     if (!photos.length && $('#panel-photos').classList.contains('on') === false) return;
     const items = (e.clipboardData || {}).items || [];
     const files = [];
     for (const it of items) if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); }
-    if (files.length) uploadFiles(files);
+    if (files.length) queueFiles(files);
   });
 
   /* ---------- 项目 ---------- */

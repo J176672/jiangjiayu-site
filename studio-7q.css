@@ -315,3 +315,31 @@ a{color:inherit;text-decoration:none}
 .pcard .pvt input{width:14px;height:14px;accent-color:#7fb0e6;cursor:pointer;margin:0}
 .pcard .pvt.on{color:#9fd0ff}
 .pcard .pvt.on span{font-weight:600}
+
+/* ---- 待上传队列 ---- */
+.qbox{margin-top:14px;border:1px solid var(--line);background:rgba(207,227,244,.03);border-radius:2px;padding:13px 14px}
+.qhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;letter-spacing:.06em;color:var(--dim)}
+.qhead b{font-weight:500;color:var(--ink)}
+.qhead .qall{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.qtip{margin:8px 0 0;font-size:11.5px;letter-spacing:.04em;color:var(--mute)}
+.qlist{margin-top:10px;display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto}
+.qrow{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line2);border-radius:2px;background:rgba(0,0,0,.28)}
+.qrow.bad{border-color:rgba(255,130,130,.5);background:rgba(255,130,130,.06)}
+.qthumb{width:48px;height:36px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:#000;border-radius:2px;overflow:hidden}
+.qthumb img{width:100%;height:100%;object-fit:cover}
+.qthumb .qico{color:var(--acc);font-size:13px}
+.qname{flex:1 1 110px;min-width:0;font-size:12.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qname em{font-style:normal;color:var(--mute);margin-left:8px;font-size:11px}
+.qcat{width:104px;flex:0 0 auto}
+.qx{width:26px;height:26px;flex:0 0 auto;border-radius:2px;color:var(--mute);font-size:16px;line-height:1;transition:.3s var(--ease)}
+.qx:hover{color:#ffb3b3;background:rgba(255,130,130,.14)}
+@media (max-width:640px){
+  .qhead .qall{margin-left:0;width:100%;justify-content:space-between}
+  .qrow{display:grid;grid-template-columns:40px 1fr 26px;grid-template-areas:"t n x" "t c c";gap:6px 8px;padding:8px 9px}
+  .qthumb{grid-area:t;width:40px;height:40px}
+  .qname{grid-area:n;line-height:1.5}
+  .qname em{margin-left:6px}
+  .qcat{grid-area:c;width:100%}
+  .qx{grid-area:x}
+}
+.qskip{font-size:11.5px;letter-spacing:.04em;color:#e6b8b8}
