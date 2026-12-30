@@ -126,7 +126,9 @@
       box.innerHTML = cats.length
         ? cats.map(c => {
           const n = photos.filter(p => String(p.cat || '') === c).length;
-          return '<span class="cchip" data-cat="' + esc(c) + '" title="双击改名">' + esc(c)
+          /* 名字包一层 .cname：太长的分类名在胶囊里省略成「…」，不换行、不把胶囊撑变形 */
+          return '<span class="cchip" data-cat="' + esc(c) + '" title="' + esc(c) + ' · 双击改名">'
+            + '<span class="cname">' + esc(c) + '</span>'
             + '<i class="cn">' + n + '</i><b class="cx" title="删除这个分类">×</b></span>';
         }).join('')
         : '<span class="cempty">还没有分类，右边写个名字点「添加」</span>';
