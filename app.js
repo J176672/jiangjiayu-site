@@ -436,6 +436,17 @@
   /* 相册排法：等高「整行铺满」（justified）——每行高度统一、宽度按原图比例分，
      画面不裁切，照片再多也只是几行，不再一条长龙往下滑 */
   let mzKey = '';
+  let lastBuildW = 0, settleT = 0;
+  /* 首屏的布局宽度有时会在数据到达后才定下来：排完 350ms 再量一次容器，
+     宽度和刚才用的不一样就按新的再排一遍，避免行宽停留在旧值上撑出横向滚动 */
+  function scheduleSettle() {
+    clearTimeout(settleT);
+    settleT = setTimeout(function () {
+      const el = $('#masonry');
+      const w = el ? Math.round(el.clientWidth || 0) : 0;
+      if (w && Math.abs(w - lastBuildW) > 1) buildGallery();
+    }, 350);
+  }
   function buildGallery() {
     const box = $('#masonry');
     if (!box) return;
@@ -448,6 +459,7 @@
       return;
     }
     const W = box.clientWidth || 900;
+    lastBuildW = Math.round(W);
     const vw = window.innerWidth;
     const G = vw < 620 ? 10 : (vw < 1080 ? 13 : 15);
     const target = vw < 620 ? 132 : (vw < 1080 ? 176 : 235);
@@ -487,7 +499,16 @@
       if (g.length === 1) h = Math.min(h, target * 1.2);   /* 全站只有一张时别拉成一整行 */
       h = Math.max(target * 0.8, Math.min(h, target * 1.25));
       if (gi === groups.length - 1) h = Math.min(h, target * 1.12);  /* 收尾那行别比上面大一圈 */
-      return { h: Math.round(h), items: g.map(k => ({ i: k, w: Math.round(ratios[k] * h) })) };
+      const items = g.map(k => ({ i: k, w: Math.round(ratios[k] * h) }));
+      /* 兜底：万一量到的容器宽度是旧的（手机首屏布局还没稳住），
+         把这一行按现有宽度等比压回去，绝不撑出横向滚动 */
+      const gapAll = G * (items.length - 1);
+      const sumW = items.reduce((a, o) => a + o.w, 0) + gapAll;
+      if (sumW > W + 1 && items.length) {
+        const k = (W - gapAll) / (sumW - gapAll);
+        items.forEach(o => { o.w = Math.max(24, Math.floor(o.w * k)); });
+      }
+      return { h: Math.round(h), items };
     });
     box.innerHTML = rows.map(r => '<div class="mz-row" style="height:' + r.h + 'px;gap:' + G + 'px">'
       + r.items.map(o => cardHTML(photos[o.i], o.i)
@@ -518,6 +539,7 @@
       e.preventDefault();
       privOpenLink(b.dataset.f || '', b);
     }));
+    scheduleSettle();
   }
 
   function renderGallery(list, list2) {
@@ -962,6 +984,19 @@
   let mzT = 0;
   window.addEventListener('resize', () => { clearTimeout(mzT); mzT = setTimeout(layoutMasonry, 150); });
   window.addEventListener('load', () => setTimeout(layoutMasonry, 120));
+  /* 手机首屏有时先按 980 的布局宽度算了一遍，再被 viewport 收到 390：
+     除了 resize 事件，再盯住相册容器本身的宽度变化，变了就重排一次 */
+  if (window.ResizeObserver) {
+    const mzEl = document.getElementById('masonry');
+    if (mzEl) {
+      let lastW = Math.round(mzEl.clientWidth || 0);
+      const ro = new ResizeObserver(() => {
+        const w = Math.round(mzEl.clientWidth || 0);
+        if (w && Math.abs(w - lastW) > 1) { lastW = w; buildGallery(); }
+      });
+      ro.observe(mzEl);
+    }
+  }
   onScroll();
 
   const burger = $('#burger');
