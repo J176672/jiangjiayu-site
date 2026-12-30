@@ -126,18 +126,18 @@ export async function authed(context) {
 /* 读当前 site.json 的完整数据 */
 export async function readSite(env) {
   const f = await getFile(env, 'site.json');
-  if (!f) return { sha: null, data: { site: {}, photos: [], notes: [] } };
-  let data = { site: {}, photos: [], notes: [] };
+  if (!f) return { sha: null, data: { site: {}, photos: [], notes: [], projects: [] } };
+  let data = { site: {}, photos: [], notes: [], projects: [] };
   try {
     const j = JSON.parse(f.text);
-    data = { site: j.site || {}, photos: j.photos || [], notes: j.notes || [] };
+    data = { site: j.site || {}, photos: j.photos || [], notes: j.notes || [], projects: Array.isArray(j.projects) ? j.projects : [] };
   } catch (e) { }
   return { sha: f.sha, data: data };
 }
 
 /* 保存整份数据回 GitHub（一次提交，触发 Pages 重建） */
 export async function writeSite(env, sha, data, message) {
-  const body = JSON.stringify({ site: data.site || {}, photos: data.photos || [], notes: data.notes || [] });
+  const body = JSON.stringify({ site: data.site || {}, photos: data.photos || [], notes: data.notes || [], projects: data.projects || [] });
   return await putFile(env, 'site.json', b64encodeText(body), message || 'admin: 更新内容', sha);
 }
 
@@ -145,3 +145,4 @@ export function stamp() {
   const d = new Date(Date.now() + 8 * 3600000);
   return d.toISOString().replace('T', ' ').slice(0, 19) + ' (北京时间)';
 }
+

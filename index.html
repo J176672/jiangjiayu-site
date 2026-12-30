@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#04080e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='13' r='7' fill='%23eaf1fa'/%3E%3Cpath d='M2 24c4-3 7-3 11 0s7 3 11 0 4-2 6 0' stroke='%236c7f96' fill='none' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
-<!-- build: 2026-12-30T01:23:32.970Z -->
+<!-- build: 2026-12-30T01:55:23.282Z -->
 </head>
 <body>
 <div class="grain" aria-hidden="true"></div>
@@ -22,6 +22,10 @@
   <nav class="nav-links" id="navLinks">
     <a href="#about" data-sec="about">关于</a>
     <a href="#gallery" data-sec="gallery">相册</a>
+    <div class="nav-drop" id="navDrop">
+      <a href="#projects" data-sec="projects">项目<i class="caret" aria-hidden="true"></i></a>
+      <div class="nav-sub" id="navSub"></div>
+    </div>
     <a href="#notes" data-sec="notes">手记</a>
     <a href="#contact" data-sec="contact">联系</a>
   </nav>
@@ -74,16 +78,28 @@
     <div class="sec-inner">
       <div class="sec-head">
         <h2>相册</h2>
-        <p class="sub"><span id="gCount">0</span> 张 · 大多是海</p>
-        <p class="hint">点击看大图</p>
+        <p class="sub"><span id="gCount">0</span> 个 · 照片与短片</p>
+        <p class="hint">点击看大图 / 播放</p>
       </div>
       <div class="masonry" id="masonry"></div>
     </div>
   </section>
 
+  <!-- ========== 项目 ========== -->
+  <section id="projects" class="sec">
+    <div class="rail"><span>03</span><em>PROJECTS</em></div>
+    <div class="sec-inner">
+      <div class="sec-head">
+        <h2>项目</h2>
+        <p class="sub">在做的和做过的东西</p>
+      </div>
+      <div class="plist" id="plist"></div>
+    </div>
+  </section>
+
   <!-- ========== 手记 ========== -->
   <section id="notes" class="sec">
-    <div class="rail"><span>03</span><em>NOTES</em></div>
+    <div class="rail"><span>04</span><em>NOTES</em></div>
     <div class="sec-inner">
       <div class="sec-head">
         <h2>手记</h2>
@@ -95,7 +111,7 @@
 
   <!-- ========== 联系 ========== -->
   <section id="contact" class="sec contact">
-    <div class="rail"><span>04</span><em>CONTACT</em></div>
+    <div class="rail"><span>05</span><em>CONTACT</em></div>
     <div class="sec-inner">
       <p class="cta-en">Get in touch</p>
       <p class="cta-cn">如果你也想说点什么</p>
@@ -125,6 +141,7 @@
   <button class="lb-next" id="lbNext" aria-label="下一张">&#8250;</button>
   <figure class="lb-fig">
     <img id="lbImg" alt="">
+    <video id="lbVid" controls playsinline preload="metadata" hidden></video>
     <figcaption>
       <div class="lb-cap"><b id="lbTitle"></b><em id="lbNote"></em></div>
       <div class="lb-num"><span id="lbIdx">1</span><i>/</i><span id="lbTot">1</span></div>

@@ -31,8 +31,9 @@
     </div>
     <nav class="side-nav">
       <button class="on" data-panel="site"><i>01</i>基本信息</button>
-      <button data-panel="photos"><i>02</i>相册</button>
-      <button data-panel="notes"><i>03</i>手记</button>
+      <button data-panel="projects"><i>02</i>项目</button>
+      <button data-panel="photos"><i>03</i>相册</button>
+      <button data-panel="notes"><i>04</i>手记</button>
     </nav>
     <div class="side-foot">
       <a href="/" target="_blank" rel="noopener">看前台 ↗</a>
@@ -76,16 +77,46 @@
       <div class="panel-act"><button class="btn-main" id="saveSite">保存基本信息</button></div>
     </section>
 
+    <!-- 项目 -->
+    <section class="panel" id="panel-projects">
+      <div class="proj-add">
+        <div class="form-grid">
+          <label class="fl"><span>项目名称</span><input id="pj_name" maxlength="40" placeholder="例如：客户管理系统"></label>
+          <label class="fl"><span>日期（可空）</span><input id="pj_date" placeholder="2026.12"></label>
+          <label class="fl wide"><span>简介（可空）</span><textarea id="pj_desc" rows="3" maxlength="300" placeholder="一两句说明这个项目"></textarea></label>
+          <label class="fl wide"><span>外链（可空）</span><input id="pj_link" placeholder="https://..."></label>
+        </div>
+        <div class="media-pick">
+          <div class="mp" id="pjCoverBox">
+            <input type="file" id="pjCover" accept="image/*" hidden>
+            <b>上传封面</b><span>jpg / png · 会自动压缩</span>
+            <div class="prev" id="pjCoverPrev"></div>
+          </div>
+          <div class="mp" id="pjVideoBox">
+            <input type="file" id="pjVideo" accept="video/*" hidden>
+            <b>上传视频</b><span>mp4 · 单个不超过 20MB</span>
+            <div class="prev" id="pjVideoPrev"></div>
+          </div>
+        </div>
+        <div class="panel-act">
+          <button class="btn-main" id="addProject">添加项目</button>
+          <button class="btn-ghost" id="resetProject">清空</button>
+        </div>
+      </div>
+      <div class="proj-list" id="projList"></div>
+      <p class="tip">项目会出现在前台导航「项目」的二级菜单里，点名字直接跳到对应项目。</p>
+    </section>
+
     <!-- 相册 -->
     <section class="panel" id="panel-photos">
       <div class="drop" id="drop">
-        <input type="file" id="file" accept="image/*" multiple hidden>
-        <b>把照片拖进来</b>
-        <p>也可以点击选择 · 支持 Ctrl+V 粘贴 · jpg / png / webp</p>
+        <input type="file" id="file" accept="image/*,video/*" multiple hidden>
+        <b>把照片 / 视频拖进来</b>
+        <p>也可以点击选择 · 支持 Ctrl+V 粘贴 · 图片 jpg/png/webp · 视频 mp4（≤20MB）</p>
         <div class="bar" id="bar" hidden><i></i><em></em></div>
       </div>
       <div class="photo-list" id="photoList"></div>
-      <p class="tip">排序即前台顺序；标题与一句话会显示在图片上。</p>
+      <p class="tip">排序即前台顺序；标题与一句话会显示在图片上。视频在相册里点开即可播放。</p>
     </section>
 
     <!-- 手记 -->

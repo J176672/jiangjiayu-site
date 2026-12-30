@@ -4,7 +4,7 @@ export async function onRequestGet(context) {
   if (!(await authed(context))) return json({ ok: false, msg: '请先登录' }, 401);
   try {
     const { data } = await readSite(context.env);
-    return json({ ok: true, site: data.site, photos: data.photos, notes: data.notes });
+    return json({ ok: true, site: data.site, photos: data.photos, notes: data.notes, projects: data.projects || [] });
   } catch (e) {
     return json({ ok: false, msg: e.message }, 500);
   }

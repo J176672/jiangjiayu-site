@@ -4,7 +4,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.prototype.slice.call((r || document).querySelectorAll(s));
 
-  let site = {}, photos = [], notes = [];
+  let site = {}, photos = [], notes = [], projects = [];
   const toastEl = $('#toast');
   let tt = 0;
   function toast(m, bad) {
@@ -64,10 +64,14 @@
   /* ---------- 相册 ---------- */
   function renderPhotos() {
     const box = $('#photoList');
-    box.innerHTML = photos.map((p, i) => `
+    box.innerHTML = photos.map((p, i) => {
+      const isV = p.type === 'video';
+      const src = (isV ? 'videos/' : 'photos/') + esc(p.f);
+      return `
       <div class="pcard" data-id="${esc(p.id)}">
         <div class="thumb">
-          <img src="/uploads/${esc(p.f)}" alt="" loading="lazy">
+          ${isV ? `<video src="${src}" preload="metadata" muted playsinline></video><span class="vtag">视频</span>`
+        : `<img src="${src}" alt="" loading="lazy">`}
           <span class="ord">${String(i + 1).padStart(2, '0')}</span>
           <div class="acts">
             <button data-act="up" title="前移">↑</button>
@@ -78,9 +82,10 @@
         <div class="body">
           <input data-k="title" value="${esc(p.title)}" placeholder="标题">
           <input data-k="note" value="${esc(p.note)}" placeholder="一句话（可空）">
-          <div class="meta"><span>${esc(p.date)}</span><span>${p.w}×${p.h}</span></div>
+          <div class="meta"><span>${esc(p.date)}</span><span>${isV ? '视频 ' : ''}${p.w}×${p.h}</span></div>
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   }
 
   $('#photoList').addEventListener('change', async (e) => {
@@ -140,10 +145,10 @@
     }
   }
 
-  function upOne(file, w, h, onProg) {
+  function upOne(file, w, h, onProg, kind) {
     return new Promise((ok, no) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/admin/upload?w=' + (w || 0) + '&h=' + (h || 0));
+      xhr.open('POST', '/api/admin/upload?w=' + (w || 0) + '&h=' + (h || 0) + (kind === 'video' ? '&kind=video' : ''));
       xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
       xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProg(e.loaded / e.total); };
       xhr.onload = () => {
@@ -159,28 +164,58 @@
     });
   }
 
+  /* 视频尺寸：用来在前台占位，读不到就按 16:9 */
+  function videoSize(file) {
+    return new Promise((ok) => {
+      let done = false;
+      const fin = (w, h) => { if (done) return; done = true; try { URL.revokeObjectURL(u); } catch (e) { } ok({ w: w || 1000, h: h || 560 }); };
+      let u = '';
+      try {
+        const v = document.createElement('video');
+        v.preload = 'metadata';
+        u = URL.createObjectURL(file);
+        v.onloadedmetadata = () => fin(v.videoWidth, v.videoHeight);
+        v.onerror = () => fin(0, 0);
+        v.src = u;
+        setTimeout(() => fin(0, 0), 6000);
+      } catch (e) { fin(0, 0); }
+    });
+  }
+
+  const MAXV = 20 * 1024 * 1024;
+
   async function uploadFiles(files) {
-    const list = Array.prototype.slice.call(files).filter(f => /^image\//.test(f.type));
-    if (!list.length) { toast('只支持图片', true); return; }
+    const list = Array.prototype.slice.call(files).filter(f => /^image\//.test(f.type) || /^video\//.test(f.type));
+    if (!list.length) { toast('只支持图片或视频', true); return; }
     const bar = $('#bar'), fill = $('#bar i'), lab = $('#bar em');
     bar.hidden = false;
-    let done = 0;
+    let done = 0, okN = 0;
     for (const f of list) {
+      const isV = /^video\//.test(f.type);
+      if (isV && f.size > MAXV) { toast(f.name + '：视频超过 20MB，先压缩一下再传', true); done++; continue; }
       try {
-        const s = await shrink(f);
-        const d = await upOne(s.file, s.w, s.h, (p) => {
+        let up = f, w = 0, h = 0, kind = 'image';
+        if (isV) {
+          const s = await videoSize(f); w = s.w; h = s.h; kind = 'video';
+        } else {
+          const s = await shrink(f); up = s.file; w = s.w; h = s.h;
+        }
+        const d = await upOne(up, w, h, (p) => {
           fill.style.width = Math.round(((done + p) / list.length) * 100) + '%';
           lab.textContent = `上传中 ${done + 1}/${list.length} · ${f.name}`;
-        });
+        }, kind);
         const today = new Date();
         const date = today.getFullYear() + '.' + String(today.getMonth() + 1).padStart(2, '0') + '.' + String(today.getDate()).padStart(2, '0');
-        const r = await api('/api/admin/photo/save', { f: d.f, w: d.w, h: d.h, title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: '' });
-        photos = r.photos;
+        const r = await api('/api/admin/photo/save', {
+          f: d.f, w: d.w || w, h: d.h || h, type: kind,
+          title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: ''
+        });
+        photos = r.photos; okN++;
       } catch (e) { toast(f.name + '：' + e.message, true); }
       done++;
     }
     fill.style.width = '100%';
-    lab.textContent = `完成 ${list.length} 张`;
+    lab.textContent = `完成 ${okN} 个`;
     renderPhotos();
     setTimeout(() => { bar.hidden = true; fill.style.width = '0'; }, 1400);
   }
@@ -198,6 +233,161 @@
     for (const it of items) if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); }
     if (files.length) uploadFiles(files);
   });
+
+  /* ---------- 项目 ---------- */
+  let nCoverFile = null, nVideoFile = null;
+
+  function renderProjects() {
+    const box = $('#projList'); if (!box) return;
+    if (!projects.length) { box.innerHTML = '<p class="tip">还没有项目，用上面表单加一个。</p>'; return; }
+    box.innerHTML = projects.map((p, i) => {
+      const media = p.video
+        ? `<video src="videos/${esc(p.video)}" preload="metadata" muted playsinline></video><span class="vtag">视频</span>`
+        : (p.cover ? `<img src="photos/${esc(p.cover)}" alt="" loading="lazy">` : '<span class="pjno">无封面</span>');
+      return `
+      <div class="pcard pj" data-id="${esc(p.id)}">
+        <div class="thumb">
+          ${media}
+          <span class="ord">${String(i + 1).padStart(2, '0')}</span>
+          <div class="acts">
+            <button data-act="up" title="前移">↑</button>
+            <button data-act="down" title="后移">↓</button>
+            <button data-act="del" class="del" title="删除">✕</button>
+          </div>
+        </div>
+        <div class="body">
+          <input data-k="name" value="${esc(p.name)}" placeholder="项目名称">
+          <textarea data-k="desc" rows="3" placeholder="简介（可空）">${esc(p.desc)}</textarea>
+          <input data-k="link" value="${esc(p.link)}" placeholder="外链（可空，https://…）">
+          <div class="meta"><span>${esc(p.date || '')}</span><span>${p.video ? '视频' : (p.cover ? '封面' : '无媒体')}</span></div>
+          <div class="pj-media">
+            <button class="mini" data-act="cover">换封面</button>
+            <button class="mini" data-act="video">换视频</button>
+            <input type="file" accept="image/*" hidden data-role="cover">
+            <input type="file" accept="video/*" hidden data-role="video">
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  $('#projList').addEventListener('change', async (e) => {
+    const el = e.target;
+    const card = el.closest('.pcard'); if (!card) return;
+    const id = card.dataset.id;
+
+    if (el.type === 'file' && el.dataset.role) {
+      const file = el.files && el.files[0];
+      el.value = '';
+      if (!file) return;
+      const role = el.dataset.role;
+      try {
+        state('上传中…');
+        if (role === 'video') {
+          if (file.size > MAXV) { toast('视频超过 20MB，先压缩一下再传', true); return; }
+          const s = await videoSize(file);
+          const u = await upOne(file, s.w, s.h, () => { }, 'video');
+          const d = await api('/api/admin/project/save', { id, video: u.f, cover: '' });
+          projects = d.projects;
+        } else {
+          const s = await shrink(file);
+          const u = await upOne(s.file, s.w, s.h, () => { });
+          const d = await api('/api/admin/project/save', { id, cover: u.f });
+          projects = d.projects;
+        }
+        renderProjects(); state('已更新 ✓', 'ok'); toast('已更新');
+      } catch (err) { state('上传失败', 'err'); toast(err.message, true); }
+      return;
+    }
+
+    if (!el.dataset.k) return;
+    try {
+      const d = await api('/api/admin/project/save', { id, [el.dataset.k]: el.value });
+      projects = d.projects; state('已保存 ✓', 'ok');
+    } catch (err) { state('保存失败', 'err'); toast(err.message, true); }
+  });
+
+  $('#projList').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const card = b.closest('.pcard');
+    const id = card.dataset.id, act = b.dataset.act;
+
+    if (act === 'cover' || act === 'video') {
+      const inp = card.querySelector('input[data-role="' + act + '"]');
+      if (inp) inp.click();
+      return;
+    }
+    if (act === 'del') {
+      if (!confirm('删除这个项目？封面/视频文件会一起删掉。')) return;
+      try { const d = await api('/api/admin/project/del', { id }); projects = d.projects; renderProjects(); toast('已删除'); }
+      catch (err) { toast(err.message, true); }
+      return;
+    }
+    const i = projects.findIndex(x => x.id === id);
+    const j = act === 'up' ? i - 1 : i + 1;
+    if (j < 0 || j >= projects.length) return;
+    const ids = projects.map(x => x.id);
+    const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+    const mv = projects[i]; projects[i] = projects[j]; projects[j] = mv;
+    renderProjects();
+    try { await api('/api/admin/project/order', { ids }); } catch (err) { toast(err.message, true); }
+  });
+
+  function resetProject() {
+    ['#pj_name', '#pj_date', '#pj_desc', '#pj_link'].forEach(s => { const el = $(s); if (el) el.value = ''; });
+    nCoverFile = null; nVideoFile = null;
+    if ($('#pjCoverPrev')) $('#pjCoverPrev').innerHTML = '';
+    if ($('#pjVideoPrev')) $('#pjVideoPrev').innerHTML = '';
+  }
+
+  if ($('#pjCoverBox')) {
+    const ci = $('#pjCover'), vi = $('#pjVideo');
+    $('#pjCoverBox').addEventListener('click', () => ci.click());
+    $('#pjVideoBox').addEventListener('click', () => vi.click());
+    ci.addEventListener('change', () => {
+      const f = ci.files && ci.files[0]; ci.value = '';
+      if (!f) return;
+      nCoverFile = f;
+      $('#pjCoverPrev').innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
+    });
+    vi.addEventListener('change', () => {
+      const f = vi.files && vi.files[0]; vi.value = '';
+      if (!f) return;
+      if (f.size > MAXV) { toast('视频超过 20MB，先压缩一下再传', true); return; }
+      nVideoFile = f;
+      $('#pjVideoPrev').innerHTML = `<video src="${URL.createObjectURL(f)}" preload="metadata" muted playsinline></video>`;
+    });
+
+    $('#resetProject').addEventListener('click', resetProject);
+
+    $('#addProject').addEventListener('click', async () => {
+      const name = $('#pj_name').value.trim();
+      if (!name) { toast('先填项目名称', true); $('#pj_name').focus(); return; }
+      try {
+        state('添加中…');
+        let last = await api('/api/admin/project/save', {
+          name,
+          desc: $('#pj_desc').value.trim(),
+          link: $('#pj_link').value.trim(),
+          date: $('#pj_date').value.trim()
+        });
+        const id = last.id;
+        if (id && nCoverFile) {
+          const s = await shrink(nCoverFile);
+          const u = await upOne(s.file, s.w, s.h, () => { });
+          last = await api('/api/admin/project/save', { id, cover: u.f });
+        }
+        if (id && nVideoFile) {
+          const s = await videoSize(nVideoFile);
+          const u = await upOne(nVideoFile, s.w, s.h, () => { }, 'video');
+          last = await api('/api/admin/project/save', { id, video: u.f });
+        }
+        projects = last.projects || projects;
+        renderProjects(); resetProject();
+        state('已添加 ✓', 'ok'); toast('项目已添加，前台「项目」菜单里会出现');
+      } catch (err) { state('添加失败', 'err'); toast(err.message, true); }
+    });
+  }
 
   /* ---------- 手记 ---------- */
   function renderNotes() {
@@ -244,7 +434,7 @@
   });
 
   /* ---------- 面板切换 ---------- */
-  const titles = { site: ['基本信息', '改完点保存就生效'], photos: ['相册', '拖拽或粘贴上传，排序即前台顺序'], notes: ['手记', '点开就能直接改，失焦自动保存'] };
+  const titles = { site: ['基本信息', '改完点保存就生效'], projects: ['项目', '新增并命名项目，前台导航里会自动出现二级菜单'], photos: ['相册', '拖拽或粘贴上传照片/视频，排序即前台顺序'], notes: ['手记', '点开就能直接改，失焦自动保存'] };
   $$('.side-nav button').forEach(b => b.addEventListener('click', () => {
     $$('.side-nav button').forEach(x => x.classList.toggle('on', x === b));
     $$('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + b.dataset.panel));
@@ -345,8 +535,8 @@
 
   async function load() {
     const d = await api('/api/admin/all');
-    site = d.site; photos = d.photos; notes = d.notes;
-    fillSite(site); renderPhotos(); renderNotes();
+    site = d.site; photos = d.photos; notes = d.notes; projects = d.projects || [];
+    fillSite(site); renderPhotos(); renderProjects(); renderNotes();
   }
 
   async function boot(force) {
@@ -362,3 +552,5 @@
   }
   boot(false);
 })();
+
+

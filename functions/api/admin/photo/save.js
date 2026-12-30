@@ -15,7 +15,8 @@ export async function onRequestPost(context) {
       data.photos.unshift({
         id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
         f: b.f, w: b.w || 1000, h: b.h || 1250,
-        title: b.title || '', date: b.date || '', note: b.note || ''
+        type: b.type === 'video' ? 'video' : 'image',
+        title: String(b.title || '').slice(0, 80), date: b.date || '', note: b.note || ''
       });
     }
     await writeSite(context.env, sha, data, 'admin: 保存照片信息');
@@ -24,3 +25,4 @@ export async function onRequestPost(context) {
     return json({ ok: false, msg: e.message }, 500);
   }
 }
+

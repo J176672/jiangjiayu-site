@@ -8,12 +8,15 @@ export async function onRequestPost(context) {
     const { sha, data } = await readSite(context.env);
     const i = data.photos.findIndex(function (x) { return x.id === b.id; });
     if (i < 0) return json({ ok: false, msg: '照片不存在' }, 404);
-    const f = data.photos[i].f;
+    const it = data.photos[i];
+    const f = it.f;
+    const dir = it.type === 'video' ? 'videos/' : 'photos/';
     data.photos.splice(i, 1);
     await writeSite(context.env, sha, data, 'admin: 删除照片');
-    if (f) { try { await delFile(context.env, 'photos/' + f); } catch (e) { } }
+    if (f) { try { await delFile(context.env, dir + f); } catch (e) { } }
     return json({ ok: true, photos: data.photos });
   } catch (e) {
     return json({ ok: false, msg: e.message }, 500);
   }
 }
+

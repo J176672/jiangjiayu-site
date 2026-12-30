@@ -294,6 +294,10 @@
      二、内容
      ========================================================= */
   let photos = [];
+  let projects = [];
+  const IMG_BASE = 'photos/';
+  const VID_BASE = 'videos/';
+  function mediaURL(p) { return (p && p.type === 'video' ? VID_BASE : IMG_BASE) + (p ? p.f : ''); }
   const toastEl = $('#toast');
   let toastTimer = 0;
   function toast(msg) {
@@ -329,13 +333,23 @@
   }
 
   function cardHTML(p, i) {
+    const isV = p.type === 'video';
+    const media = isV
+      ? `<video class="ph-vid" src="${esc(mediaURL(p))}" preload="metadata" muted playsinline></video><span class="play" aria-hidden="true"><i></i></span>`
+      : `<img src="${esc(mediaURL(p))}" width="${p.w || 1000}" height="${p.h || 1250}"
+             alt="${esc(p.title || '')}" loading="${i < 5 ? 'eager' : 'lazy'}" decoding="async">`;
     return `
-      <figure class="ph" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || '照片')}">
-        <img src="photos/${esc(p.f)}" width="${p.w || 1000}" height="${p.h || 1250}"
-             alt="${esc(p.title || '')}" loading="${i < 5 ? 'eager' : 'lazy'}" decoding="async">
+      <figure class="ph${isV ? ' is-vid' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || (isV ? '短片' : '照片'))}">
+        ${media}
         <span class="no">${String(i + 1).padStart(2, '0')}</span>
         <div class="ov"><b>${esc(p.title || '')}</b><em>${esc(p.date || '')}</em></div>
       </figure>`;
+  }
+
+  /* 视频在瀑布流里按 16:9 估算高度，避免排出来一列特别长 */
+  function aspect(p) {
+    if (p.type === 'video') return (p.h || 560) / (p.w || 1000);
+    return (p.h || 1250) / (p.w || 1000);
   }
 
   /* 按“最短列优先”分列，避免出现空洞；改版只重排，不重读数据 */
@@ -353,7 +367,7 @@
     photos.forEach((p, i) => {
       let k = 0;
       for (let j = 1; j < n; j++) if (hs[j] < hs[k] - 0.5) k = j;
-      hs[k] += cw * ((p.h || 1250) / (p.w || 1000)) + gap;
+      hs[k] += cw * aspect(p) + gap;
       cols[k].push({ p, i });
     });
     box.innerHTML = cols.map(c => '<div class="mz-col">' + c.map(o => cardHTML(o.p, o.i)).join('') + '</div>').join('');
@@ -386,6 +400,45 @@
     if (n !== mzCols) buildGallery();
   }
 
+  function safeLink(u) {
+    const s = String(u || '').trim();
+    return /^(https?:\/\/|mailto:)/i.test(s) ? s : '';
+  }
+
+  /* ---------- 项目（导航二级菜单 + 页面卡片） ---------- */
+  function renderProjects(list) {
+    projects = list || [];
+    const sub = $('#navSub');
+    if (sub) {
+      sub.innerHTML = projects.length
+        ? '<a href="#projects" class="all">全部项目</a>' + projects.map(p => `<a href="#proj-${esc(p.id)}">${esc(p.name || '未命名')}</a>`).join('')
+        : '';
+      const drop = $('#navDrop');
+      if (drop) drop.classList.toggle('no-sub', !projects.length);
+    }
+    const box = $('#plist');
+    if (!box) return;
+    if (!projects.length) { box.innerHTML = '<p class="pnone">还没有项目。</p>'; return; }
+    box.innerHTML = projects.map((p, i) => {
+      const cover = p.cover ? `<img src="${esc(IMG_BASE + p.cover)}" alt="${esc(p.name || '')}" loading="lazy" decoding="async">` : '';
+      const vid = p.video ? `<video src="${esc(VID_BASE + p.video)}" controls playsinline preload="metadata"></video>` : '';
+      const media = vid || cover || '<div class="pblank"><span>PROJECT ' + String(i + 1).padStart(2, '0') + '</span></div>';
+      const link = safeLink(p.link);
+      return `<article class="pcard rv" id="proj-${esc(p.id)}">
+        <div class="pmedia${vid ? ' has-vid' : ''}">${media}</div>
+        <div class="ptxt">
+          <div class="phead"><h3>${esc(p.name || '未命名项目')}</h3>${p.date ? '<time>' + esc(p.date) + '</time>' : ''}</div>
+          ${p.desc ? '<p>' + esc(p.desc).replace(/\n/g, '<br>') + '</p>' : ''}
+          ${link ? '<a class="plink" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">打开 ↗</a>' : ''}
+        </div>
+      </article>`;
+    }).join('');
+    if (sub) $$('a', sub).forEach(a => a.addEventListener('click', () => {
+      const n = $('#nav'); if (n) n.classList.remove('open');
+    }));
+    observeRv();
+  }
+
   function renderNotes(list) {
     const box = $('#timeline');
     if (!box) return;
@@ -404,7 +457,7 @@
   /* =========================================================
      三、灯箱
      ========================================================= */
-  const lb = $('#lb'), lbImg = $('#lbImg');
+  const lb = $('#lb'), lbImg = $('#lbImg'), lbVid = $('#lbVid');
   let cur = 0;
   function openLB(i) {
     if (!photos[i]) return;
@@ -416,9 +469,22 @@
   }
   function paintLB() {
     const p = photos[cur]; if (!p) return;
-    lbImg.src = 'photos/' + p.f;
+    const isV = p.type === 'video';
+    if (isV) {
+      lbImg.hidden = true; lbImg.removeAttribute('src');
+      lbVid.hidden = false;
+      if (lbVid.getAttribute('src') !== mediaURL(p)) lbVid.src = mediaURL(p);
+      /* 先静音自动播（浏览器策略只放静音自动播放），播放器上的音量键可以随时打开声音 */
+      lbVid.muted = true;
+      const pr = lbVid.play();
+      if (pr && pr.catch) pr.catch(() => { });
+    } else {
+      try { lbVid.pause(); } catch (e) { }
+      lbVid.hidden = true; lbVid.removeAttribute('src');
+      lbImg.hidden = false; lbImg.src = mediaURL(p);
+    }
     lbImg.alt = p.title || '';
-    $('#lbTitle').textContent = p.title || '';
+    $('#lbTitle').textContent = p.title || (isV ? '短片' : '');
     $('#lbNote').textContent = p.note || p.date || '';
     $('#lbIdx').textContent = cur + 1;
     $('#lbTot').textContent = photos.length;
@@ -426,7 +492,12 @@
   function closeLB() {
     lb.classList.remove('on');
     document.body.style.overflow = '';
-    setTimeout(() => { lb.hidden = true; lbImg.removeAttribute('src'); }, 420);
+    setTimeout(() => {
+      try { lbVid.pause(); } catch (e) { }
+      lb.hidden = true;
+      lbImg.removeAttribute('src');
+      lbVid.removeAttribute('src');
+    }, 420);
   }
   function step(d) { cur = (cur + d + photos.length) % photos.length; paintLB(); }
 
@@ -454,7 +525,7 @@
      ========================================================= */
   const nav = $('#nav');
   const prog = $('#prog i');
-  const secs = ['about', 'gallery', 'notes', 'contact'];
+  const secs = ['about', 'gallery', 'projects', 'notes', 'contact'];
   function onScroll() {
     const y = window.scrollY || 0;
     if (nav) nav.classList.toggle('solid', y > 60);
@@ -520,6 +591,7 @@
     .then((d) => {
       fillSite(d.site || {});
       renderGallery(d.photos || []);
+      renderProjects(d.projects || []);
       renderNotes(d.notes || []);
       observeRv();
       const ld = $('#loading');
@@ -537,6 +609,7 @@
     if (el) setTimeout(() => el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }), 260);
   }
 })();
+
 
 
 
