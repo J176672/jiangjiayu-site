@@ -4,7 +4,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.prototype.slice.call((r || document).querySelectorAll(s));
 
-  let site = {}, photos = [], notes = [], projects = [];
+  let site = {}, photos = [], notes = [], projects = [], cats = [];
   const toastEl = $('#toast');
   let tt = 0;
   function toast(m, bad) {
@@ -68,6 +68,13 @@
     return (isV ? 'videos/' : 'photos/') + esc(s);
   }
 
+  function catOptions(cur) {
+    const seen = {}, list = cats.slice();
+    if (cur) { cats.forEach(c => { seen[c] = 1; }); if (!seen[cur]) list.push(cur); }
+    return '<option value="">未分类</option>' + list.map(c =>
+      '<option value="' + esc(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+  }
+
   function renderPhotos() {
     const box = $('#photoList');
     box.innerHTML = photos.map((p, i) => {
@@ -88,15 +95,68 @@
         <div class="body">
           <input data-k="title" value="${esc(p.title)}" placeholder="标题">
           <input data-k="note" value="${esc(p.note)}" placeholder="一句话（可空）">
+          <select data-k="cat" title="分类">${catOptions(String(p.cat || ''))}</select>
           <div class="meta"><span>${esc(p.date)}</span><span>${isV ? '视频 ' : ''}${p.w}×${p.h}</span></div>
         </div>
       </div>`;
     }).join('');
   }
 
+  /* ---------- 分类管理 ---------- */
+  function renderCats() {
+    const box = $('#catChips');
+    if (box) {
+      box.innerHTML = cats.length
+        ? cats.map(c => {
+          const n = photos.filter(p => String(p.cat || '') === c).length;
+          return '<span class="cchip" data-cat="' + esc(c) + '">' + esc(c)
+            + '<i class="cn">' + n + '</i><b class="cx" title="删除这个分类">×</b></span>';
+        }).join('')
+        : '<span class="cempty">还没有分类，右边写个名字点「添加」</span>';
+    }
+    const sel = $('#upCat');
+    if (sel) {
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">未分类</option>' + cats.map(c =>
+        '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+      sel.value = (cur && cats.indexOf(cur) >= 0) ? cur : '';
+    }
+  }
+
+  async function saveCats(next, msg) {
+    const d = await api('/api/admin/cats', { cats: next });
+    cats = d.cats || [];
+    photos = d.photos || photos;
+    renderCats(); renderPhotos();
+    state('已保存 ✓', 'ok'); toast(msg || '分类已更新');
+  }
+
+  async function addCat() {
+    const el = $('#catNew');
+    const v = el.value.trim();
+    if (!v) { toast('先写个分类名', true); el.focus(); return; }
+    if (cats.indexOf(v) >= 0) { toast('已经有这个分类了', true); return; }
+    try { await saveCats(cats.concat([v]), '分类「' + v + '」已添加'); el.value = ''; }
+    catch (err) { toast(err.message, true); }
+  }
+
+  if ($('#catAdd')) {
+    $('#catAdd').addEventListener('click', addCat);
+    $('#catNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } });
+    $('#catChips').addEventListener('click', async (e) => {
+      const x = e.target.closest('.cx'); if (!x) return;
+      const chip = x.closest('.cchip');
+      const name = chip.dataset.cat;
+      if (!confirm('删除分类「' + name + '」？\n里面的照片会变成未分类，文件不会删。')) return;
+      try { await saveCats(cats.filter(c => c !== name), '分类「' + name + '」已删除'); }
+      catch (err) { toast(err.message, true); }
+    });
+  }
+
   $('#photoList').addEventListener('change', async (e) => {
     const inp = e.target;
-    if (inp.tagName !== 'INPUT' || !inp.dataset.k) return;
+    if (!inp.dataset.k) return;
+    if (inp.tagName !== 'INPUT' && inp.tagName !== 'SELECT') return;
     const card = inp.closest('.pcard');
     const id = card.dataset.id;
     const p = photos.find(x => x.id === id); if (!p) return;
@@ -104,6 +164,7 @@
     try {
       await api('/api/admin/photo/save', { id, [inp.dataset.k]: inp.value });
       state('已保存 ✓', 'ok');
+      if (inp.dataset.k === 'cat') { renderCats(); toast(inp.value ? '已归到「' + inp.value + '」' : '已设为未分类'); }
     } catch (err) { state('保存失败', 'err'); toast(err.message, true); }
   });
 
@@ -116,7 +177,7 @@
       if (!confirm('删除这张照片？文件也会一起删掉。')) return;
       try {
         const d = await api('/api/admin/photo/del', { id });
-        photos = d.photos; renderPhotos(); toast('已删除');
+        photos = d.photos; renderPhotos(); renderCats(); toast('已删除');
       } catch (err) { toast(err.message, true); }
       return;
     }
@@ -288,6 +349,8 @@
 
   const MAXV = 20 * 1024 * 1024;
 
+  function upCat() { const el = $('#upCat'); return el ? el.value : ''; }
+
   async function uploadFiles(files) {
     const list = Array.prototype.slice.call(files).filter(f => /^image\//.test(f.type) || /^video\//.test(f.type));
     if (!list.length) { toast('只支持图片或视频', true); return; }
@@ -312,7 +375,8 @@
         const date = today.getFullYear() + '.' + String(today.getMonth() + 1).padStart(2, '0') + '.' + String(today.getDate()).padStart(2, '0');
         const r = await api('/api/admin/photo/save', {
           f: d.f, w: d.w || w, h: d.h || h, type: kind,
-          title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: ''
+          title: f.name.replace(/\.[^.]+$/, '').slice(0, 30), date, note: '',
+          cat: upCat()
         });
         photos = r.photos; okN++;
       } catch (e) { toast(f.name + '：' + e.message, true); }
@@ -320,7 +384,7 @@
     }
     fill.style.width = '100%';
     lab.textContent = `完成 ${okN} 个`;
-    renderPhotos();
+    renderPhotos(); renderCats();
     setTimeout(() => { bar.hidden = true; fill.style.width = '0'; }, 1400);
   }
 
@@ -640,8 +704,8 @@
 
   async function load() {
     const d = await api('/api/admin/all');
-    site = d.site; photos = d.photos; notes = d.notes; projects = d.projects || [];
-    fillSite(site); renderPhotos(); renderProjects(); renderNotes();
+    site = d.site; photos = d.photos; notes = d.notes; projects = d.projects || []; cats = d.cats || [];
+    fillSite(site); renderCats(); renderPhotos(); renderProjects(); renderNotes();
     await cosStatus();
   }
 

@@ -359,10 +359,20 @@
 
   /* 按“最短列优先”分列，避免出现空洞；改版只重排，不重读数据 */
   let mzCols = 0;
+  /* 筛选后只剩一两张时，列数跟着内容收，别把图挤在左边留一大片空 */
+  function colCount() {
+    const base = window.innerWidth >= 1080 ? 3 : 2;
+    return Math.min(base, Math.max(1, photos.length));
+  }
   function buildGallery() {
     const box = $('#masonry');
     if (!box) return;
-    const n = window.innerWidth >= 1080 ? 3 : 2;
+    if (!photos.length) {
+      box.innerHTML = '<p class="gempty">这一类里还没有内容。</p>';
+      mzCols = 0;
+      return;
+    }
+    const n = colCount();
     mzCols = n;
     const gap = window.innerWidth < 620 ? 10 : (window.innerWidth < 1080 ? 14 : 18);
     box.style.gap = gap + 'px';
@@ -394,14 +404,62 @@
     });
   }
 
-  function renderGallery(list) {
-    photos = list || [];
+  function renderGallery(list, list2) {
+    allPhotos = list || [];
+    cats = Array.isArray(list2) ? list2 : [];
+    applyFilter();
+  }
+
+  /* 分类筛选：全部 / 照片 / 视频 / 自定义分类 */
+  let allPhotos = [];
+  let cats = [];
+  let filter = { type: 'all', cat: '' };
+  function catOf(p) { return String((p && p.cat) || '').trim(); }
+
+  function catList() {
+    const seen = {}, out = [];
+    cats.forEach(c => { const v = String(c || '').trim(); if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
+    /* 兜底：照片上写着、但分类表里没有的，也让它能点 */
+    allPhotos.forEach(p => { const v = catOf(p); if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
+    return out;
+  }
+
+  function renderCatBar() {
+    const box = $('#gCats'); if (!box) return;
+    const list = catList();
+    const nAll = allPhotos.length, nVid = allPhotos.filter(p => p.type === 'video').length, nImg = nAll - nVid;
+    const chip = (type, cat, label, n, on) =>
+      '<button class="gcat' + (on ? ' on' : '') + '" data-type="' + type + '" data-cat="' + esc(cat) + '">'
+      + esc(label) + '<i class="n">' + n + '</i></button>';
+    const parts = [chip('all', '', '全部', nAll, filter.type === 'all' && !filter.cat)];
+    if (nImg) parts.push(chip('image', '', '照片', nImg, filter.type === 'image' && !filter.cat));
+    if (nVid) parts.push(chip('video', '', '视频', nVid, filter.type === 'video' && !filter.cat));
+    list.forEach(c => {
+      const n = allPhotos.filter(p => catOf(p) === c).length;
+      if (n) parts.push(chip('cat', c, c, n, filter.cat === c));
+    });
+    box.innerHTML = parts.join('');
+    box.hidden = parts.length <= 1;
+    $$('.gcat', box).forEach(b => b.addEventListener('click', () => {
+      const t = b.dataset.type;
+      filter = t === 'cat' ? { type: 'all', cat: b.dataset.cat } : { type: t, cat: '' };
+      applyFilter();
+    }));
+  }
+
+  function applyFilter() {
+    let list = allPhotos;
+    if (filter.type === 'image') list = list.filter(p => p.type !== 'video');
+    else if (filter.type === 'video') list = list.filter(p => p.type === 'video');
+    if (filter.cat) list = list.filter(p => catOf(p) === filter.cat);
+    photos = list;
     const cnt = $('#gCount'); if (cnt) cnt.textContent = photos.length;
     buildGallery();
+    renderCatBar();
   }
 
   function layoutMasonry() {
-    const n = window.innerWidth >= 1080 ? 3 : 2;
+    const n = photos.length ? colCount() : 0;
     if (n !== mzCols) buildGallery();
   }
 
@@ -490,7 +548,10 @@
     }
     lbImg.alt = p.title || '';
     $('#lbTitle').textContent = p.title || (isV ? '短片' : '');
-    $('#lbNote').textContent = p.note || p.date || '';
+    const bits = [];
+    if (p.note) bits.push(p.note);
+    if (catOf(p)) bits.push(catOf(p));
+    $('#lbNote').textContent = bits.length ? bits.join(' · ') : (p.date || '');
     $('#lbIdx').textContent = cur + 1;
     $('#lbTot').textContent = photos.length;
   }
@@ -595,7 +656,7 @@
     .then(r => r.json())
     .then((d) => {
       fillSite(d.site || {});
-      renderGallery(d.photos || []);
+      renderGallery(d.photos || [], d.cats || []);
       renderProjects(d.projects || []);
       renderNotes(d.notes || []);
       observeRv();

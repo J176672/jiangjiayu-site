@@ -115,8 +115,21 @@
         <p>也可以点击选择 · 支持 Ctrl+V 粘贴 · 图片 jpg/png/webp · 视频 mp4/mov（单个最大 1GB，原样直传）</p>
         <div class="bar" id="bar" hidden><i></i><em></em></div>
       </div>
+      <div class="catbar">
+        <div class="catrow">
+          <span class="catlab">分类</span>
+          <div class="catchips" id="catChips"></div>
+          <input class="catnew" id="catNew" maxlength="20" placeholder="新分类名">
+          <button class="btn-ghost catsm" id="catAdd">添加</button>
+        </div>
+        <div class="catrow">
+          <span class="catlab">上传到</span>
+          <select class="catsel" id="upCat"></select>
+          <span class="catnote">拖进来 / 粘贴的都会归到这个分类，之后每张还能单独改</span>
+        </div>
+      </div>
       <div class="photo-list" id="photoList"></div>
-      <p class="tip">排序即前台顺序；标题与一句话会显示在图片上。视频在相册里点开即可播放。</p>
+      <p class="tip">排序即前台顺序；标题与一句话会显示在图片上。前台相册顶部会按分类出现筛选条。</p>
     </section>
 
     <!-- 手记 -->

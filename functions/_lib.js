@@ -126,18 +126,36 @@ export async function authed(context) {
 /* 读当前 site.json 的完整数据 */
 export async function readSite(env) {
   const f = await getFile(env, 'site.json');
-  if (!f) return { sha: null, data: { site: {}, photos: [], notes: [], projects: [] } };
-  let data = { site: {}, photos: [], notes: [], projects: [] };
+  if (!f) return { sha: null, data: { site: {}, photos: [], notes: [], projects: [], cats: [] } };
+  let data = { site: {}, photos: [], notes: [], projects: [], cats: [] };
   try {
     const j = JSON.parse(f.text);
-    data = { site: j.site || {}, photos: j.photos || [], notes: j.notes || [], projects: Array.isArray(j.projects) ? j.projects : [] };
+    data = {
+      site: j.site || {}, photos: j.photos || [], notes: j.notes || [],
+      projects: Array.isArray(j.projects) ? j.projects : [],
+      cats: Array.isArray(j.cats) ? j.cats.filter(function (x) { return typeof x === 'string' && x.trim(); }) : []
+    };
   } catch (e) { }
   return { sha: f.sha, data: data };
 }
 
+/* 分类名规整：去空白、去重、限长、限个数 */
+export function normCats(list) {
+  const out = [], seen = {};
+  (Array.isArray(list) ? list : []).forEach(function (x) {
+    const v = String(x == null ? '' : x).trim().slice(0, 20);
+    if (!v || seen[v]) return;
+    seen[v] = 1; out.push(v);
+  });
+  return out.slice(0, 30);
+}
+
 /* 保存整份数据回 GitHub（一次提交，触发 Pages 重建） */
 export async function writeSite(env, sha, data, message) {
-  const body = JSON.stringify({ site: data.site || {}, photos: data.photos || [], notes: data.notes || [], projects: data.projects || [] });
+  const body = JSON.stringify({
+    site: data.site || {}, photos: data.photos || [], notes: data.notes || [],
+    projects: data.projects || [], cats: data.cats || []
+  });
   return await putFile(env, 'site.json', b64encodeText(body), message || 'admin: 更新内容', sha);
 }
 
