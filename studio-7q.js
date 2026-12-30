@@ -693,6 +693,7 @@
     if ($('#m_title')) $('#m_title').value = m.title || '';
     if ($('#m_vol')) $('#m_vol').value = (m.vol === undefined ? 40 : m.vol);
     if ($('#m_on')) $('#m_on').value = (m.on === false ? '0' : '1');
+    if ($('#m_entry')) $('#m_entry').checked = (m.entry !== false);
     if ($('#m_file')) {
       $('#m_file').textContent = m.f
         ? ('当前音频：' + m.f + (m.size ? ' · ' + (m.size / 1048576).toFixed(2) + ' MB' : ''))
@@ -703,7 +704,8 @@
     return {
       title: ($('#m_title').value || '').trim(),
       vol: Number($('#m_vol').value) || 0,
-      on: $('#m_on').value === '1'
+      on: $('#m_on').value === '1',
+      entry: $('#m_entry') ? $('#m_entry').checked : true
     };
   }
   if ($('#mSave')) {

@@ -650,6 +650,44 @@
   const yr = $('#yr'); if (yr) yr.textContent = new Date().getFullYear();
 
   /* =========================================================
+     三点五、进入封面：把"点一下"做成开场，顺手拿到播放手势
+     ========================================================= */
+  function initEntry(site, m) {
+    const box = document.getElementById('entry');
+    if (!box) return;
+    /* 后台可以关掉封面；12 小时内来过的人不再重复挡一次 */
+    if (m && m.entry === false) return;
+    let seen = 0;
+    try { seen = Number(localStorage.getItem('entry_ts') || 0) || 0; } catch (e) { }
+    if (seen && Date.now() - seen < 12 * 3600 * 1000) return;
+
+    const tEl = document.getElementById('entryT');
+    const sEl = document.getElementById('entryS');
+    const hEl = document.getElementById('entryH');
+    if (tEl && site.name) tEl.textContent = site.name;
+    if (sEl) sEl.textContent = site.tagline || (site.location ? site.location + ' · 海边' : '几张照片，一些零碎的想法');
+    if (hEl) hEl.textContent = (m && m.f) ? '点「进入」后自动播放背景音乐' : '点「进入」开始';
+
+    box.hidden = false;
+    document.body.classList.add('entry-on');
+
+    function go() {
+      if (box.classList.contains('out')) return;
+      try { localStorage.setItem('entry_ts', String(Date.now())); } catch (e) { }
+      box.classList.add('out');
+      document.body.classList.remove('entry-on');
+      /* 这里仍是同一次用户手势，play() 才会被放行 */
+      if (typeof window.__bgmStart === 'function') window.__bgmStart();
+      setTimeout(function () { box.hidden = true; }, 1000);
+    }
+    document.getElementById('entryB').addEventListener('click', go);
+    window.addEventListener('keydown', function (e) {
+      if (box.hidden || box.classList.contains('out')) return;
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); go(); }
+    });
+  }
+
+  /* =========================================================
      四、背景音乐：打开就自动放，随时能关
      ========================================================= */
   function initBgm(m) {
@@ -748,6 +786,18 @@
     });
 
     if (m.on !== false && !off) {
+      /* 有进入封面时，别急着自动播——等封面上那一次真实点击，一次就够 */
+      if (document.body.classList.contains('entry-on')) {
+        box.classList.add('wait');
+        window.__bgmStart = function () {
+          try { localStorage.removeItem('bgm_off'); } catch (e) { }
+          box.classList.remove('off', 'wait', 'muted');
+          audio.muted = false;
+          audio.volume = 0;
+          play();
+        };
+        return;
+      }
       play();
       /* 被拦时：用户第一次碰页面就补一次播放尝试 */
       ['pointerdown', 'keydown', 'touchstart'].forEach(ev => {
@@ -766,6 +816,7 @@
     .then(r => r.json())
     .then((d) => {
       fillSite(d.site || {});
+      initEntry(d.site || {}, (d.site && d.site.music) || null);
       initBgm((d.site && d.site.music) || null);
       renderGallery(d.photos || [], d.cats || []);
       renderProjects(d.projects || []);
