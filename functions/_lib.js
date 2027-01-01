@@ -228,10 +228,14 @@ export async function writeSite(env, sha, data, message) {
   const body = JSON.stringify({
     site: data.site || {}, photos: allP.filter(function (p) { return !(p && p.priv); }),
     notes: data.notes || [],
-    projects: data.projects || [], cats: data.cats || [],
-    logs: Array.isArray(data.logs) ? data.logs.slice(0, LOG_MAX) : []
+    projects: data.projects || [], cats: data.cats || []
+    /* 后台操作记录不写这里：里面带 IP、地区、操作对象，见下方 writeLogs */
   });
   const r = await putFile(env, 'site.json', b64encodeText(body), message || 'admin: 更新内容', sha);
+  /* 记录单独进 COS 私有区；__logsOk === false 说明这次没读到旧记录，不能覆盖成空 */
+  if (data.__logsOk !== false) {
+    try { await writeLogs(env, data.logs); } catch (e) { }
+  }
   /* 顺手把相册写到 COS 的 live.json：前台不等重新构建，刷新就能看到刚传的照片 */
   try { await writeLive(env, data); } catch (e) { }
   return r;
@@ -276,6 +280,42 @@ export async function writePrivList(env, data) {
   return r.ok;
 }
 
+/* ---------- 后台操作记录：放 COS 私有区 ---------- */
+/* 记录里有 IP、地区、操作对象（比如「设为私密 target「8899」」），
+   以前跟 site.json 一起公开在 GitHub 和 Pages 上，等于把后台动作和访客隐私放网上。
+   现在写 priv/logs.json（私有读），只有登录后台的人能看。 */
+export async function writeLogs(env, logs) {
+  if (!cosReady(env)) return false;
+  const ct = 'application/json; charset=utf-8';
+  const body = JSON.stringify({
+    ts: Date.now(),
+    logs: (Array.isArray(logs) ? logs.filter(function (x) { return x && x.t; }) : []).slice(0, LOG_MAX)
+  });
+  const hdrs = { 'content-type': ct, 'x-cos-acl': 'private' };
+  const u = await signURL(env, 'PUT', 'priv/logs.json', {}, hdrs, 600);
+  const r = await fetch(u, { method: 'PUT', headers: hdrs, body: body });
+  return r.ok;
+}
+
+/** 读后台记录：404 = 还没写过（ok=true / exists=false，允许首次写入）；其它失败 ok=false */
+export async function readLogs(env) {
+  const fail = { logs: [], ok: false, exists: false };
+  try {
+    if (!cosReady(env)) return fail;
+    const u = await signURL(env, 'GET', 'priv/logs.json', {}, {}, 120);
+    const r = await fetch(u, { headers: { 'Cache-Control': 'no-cache' } });
+    if (r.status === 404) return { logs: [], ok: true, exists: false };
+    if (!r.ok) return fail;
+    const d = await r.json();
+    return {
+      logs: (Array.isArray(d.logs) ? d.logs : []).filter(function (x) { return x && x.t; }).slice(0, LOG_MAX),
+      ok: true, exists: true
+    };
+  } catch (e) {
+    return fail;
+  }
+}
+
 /** 读私密清单。读不到就当没有（不抛错，避免后台因此打不开），ok=false 表示没读到 */
 export async function readPrivList(env) {
   const empty = { photos: [], cats: [], ok: false };
@@ -305,6 +345,11 @@ export async function readSiteFull(env) {
   const pub = Array.isArray(data.photos) ? data.photos : [];
   data.photos = pub.concat(priv.photos || []);
   data.__privOk = priv.ok === true;
+  /* 操作记录以 COS 私有区为准；还没迁过去（exists=false）就先沿用 site.json 里的旧记录，
+     这次保存顺手把它迁到私有区（__logsOk=true 才允许写，避免读失败时把记录清空） */
+  const lg = await readLogs(env);
+  data.logs = lg.exists ? lg.logs : (Array.isArray(data.logs) ? data.logs : []);
+  data.__logsOk = lg.ok === true;
   return { sha: r.sha, data: data };
 }
 
