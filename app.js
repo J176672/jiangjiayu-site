@@ -1517,6 +1517,17 @@
       .catch(function () { });
   }
 
+  /* 网络慢时的兜底：1.2 秒还没拿到数据也先把遮罩撤掉，
+     静态文案和首屏动画已经在 HTML 里，先让用户看见内容，数据到了再填相册。
+     跨境到 Cloudflare 一次往返就要 200ms 以上，不能把「看见东西」钉死在数据上 */
+  setTimeout(function () {
+    const ldx = $('#loading');
+    if (ldx && !ldx.classList.contains('out')) {
+      ldx.classList.add('out');
+      setTimeout(function () { if (ldx.parentNode) ldx.remove(); }, 900);
+    }
+  }, 1200);
+
   readData()
     .then((d) => {
       if (!d) throw new Error('没有拿到内容');
