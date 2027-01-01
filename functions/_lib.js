@@ -102,7 +102,7 @@ async function hmacKey(env) {
 }
 
 /* 恒定时间比较：cookie 签名不再靠字符串 === 的短路比较 */
-function eqConst(a, b) {
+export function eqConst(a, b) {
   const A = String(a || ''), B = String(b || '');
   if (A.length !== B.length) return false;
   let r = 0;
