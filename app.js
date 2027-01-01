@@ -552,11 +552,35 @@
     const arr = list || [];
     /* 标了 priv 的照片不进公开列表，只在私密相册里出现 */
     allPhotos = arr.filter(p => p && !p.priv);
-    privPhotos = arr.filter(p => p && p.priv);
+    /* 公开接口已经不带私密条目了：清单由 /api/priv/list 凭凭证单独拉，
+       这里只给旧接口/旧缓存兜底，别把已经拉到的清单冲掉 */
+    const inPub = arr.filter(p => p && p.priv);
+    if (!privUnlocked()) privPhotos = inPub;
+    else if (!privPhotos.length) privPhotos = inPub;
     cats = Array.isArray(list2) ? list2 : [];
     applyFilter();
   }
 
+  /* 私密清单：手里有凭证才拉得到；没解锁或者凭证过期就当空相册 */
+  function privLoad() {
+    const tk = privTokGet();
+    if (!tk) { privPhotos = []; renderCatBar(); return Promise.resolve(false); }
+    return fetch('/api/priv/list?token=' + encodeURIComponent(tk), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok && Array.isArray(d.photos)) {
+          privPhotos = d.photos;
+          renderCatBar();
+          if (filter.type === 'priv') applyFilter();
+          return true;
+        }
+        privPhotos = [];
+        if (d && !d.ok && /过期|无效|先输入/.test(String(d.msg || ''))) privSet(false);
+        renderCatBar();
+        return false;
+      })
+      .catch(function () { privPhotos = []; renderCatBar(); return false; });
+  }
   /* 分类筛选：全部 / 照片 / 视频 / 自定义分类 / 私密 */
   let allPhotos = [];
   let privPhotos = [];
@@ -769,7 +793,10 @@
         privTokSet(x.d.token);
         privClose();
         filter = { type: 'priv', cat: '' };
-        applyFilter();
+        privPhotos = [];
+        renderCatBar();
+        /* 拉清单要一个来回，拉回来再铺图；失败就按空相册提示 */
+        privLoad().then(function (ok) { if (!ok) applyFilter(); });
         var g = $('#gallery');
         if (g) g.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       } else {
@@ -784,6 +811,7 @@
 
   function privLockNow() {
     privSet(false);
+    privPhotos = [];
     if (filter.type === 'priv') { filter = { type: 'all', cat: '' }; applyFilter(); }
     else { renderCatBar(); }
   }
@@ -1485,6 +1513,7 @@
       initEntry(d.site || {}, (d.site && d.site.music) || null);
       initBgm((d.site && d.site.music) || null);
       renderGallery(d.photos || [], d.cats || []);
+      if (privUnlocked()) privLoad();
       liveKey = liveFP(d.photos || []);
       renderProjects(d.projects || []);
       renderNotes(d.notes || []);
