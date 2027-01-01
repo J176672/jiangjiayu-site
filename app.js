@@ -303,15 +303,6 @@
     return (kind === 'video' ? VID_BASE : IMG_BASE) + s;
   }
   function mediaURL(p) { return anyURL(p && p.f, p && p.type === 'video' ? 'video' : 'image'); }
-  /* 列表用的缩略图：COS 上的 jpg/png 走图片处理（720 宽 webp），体积约省七成；
-     视频、外链、已带查询串的签名地址一律原样返回，别去改人家的 URL */
-  function thumbURL(p) {
-    const u = anyURL(p && p.f, 'image');
-    if (!/^https?:\/\/[^\s]+\.(?:jpe?g|png|webp|bmp)$/i.test(u)) return u;
-    if (u.indexOf('cos.ap-guangzhou.myqcloud.com') < 0) return u;
-    if (u.indexOf('?') >= 0) return u;
-    return u + '?imageView2/2/w/720/format/webp/q/80';
-  }
   const toastEl = $('#toast');
   let toastTimer = 0;
   function toast(msg) {
@@ -385,7 +376,7 @@
     const pf = needSign ? ` data-pf="${esc(p.f)}"` : '';
     const media = isV
       ? `<video class="ph-vid"${needSign ? '' : ` src="${esc(mediaURL(p))}"`}${pf} preload="metadata" muted playsinline></video><span class="play" aria-hidden="true"><i></i></span>`
-      : `<img src="${needSign ? PRIV_BLANK : esc(thumbURL(p))}"${pf} width="${p.w || 1000}" height="${p.h || 1250}"
+      : `<img src="${needSign ? PRIV_BLANK : esc(mediaURL(p))}"${pf} width="${p.w || 1000}" height="${p.h || 1250}"
              alt="${esc(p.title || '')}" loading="${i < 5 ? 'eager' : 'lazy'}" decoding="async">`;
     return `
       <figure class="ph${isV ? ' is-vid' : ''}${needSign ? ' wait' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || (isV ? '短片' : '照片'))}">
@@ -559,36 +550,11 @@
 
   function renderGallery(list, list2) {
     const arr = list || [];
-    /* 标了 priv 的照片不进公开列表，只在私密相册里出现。
-       现在公开接口（/api/site、/api/live）本身就不带私密条目了，
-       私密清单由 /api/priv/list 凭凭证单独拉；这里的兜底是给旧接口/旧缓存用的 */
+    /* 标了 priv 的照片不进公开列表，只在私密相册里出现 */
     allPhotos = arr.filter(p => p && !p.priv);
-    const inPub = arr.filter(p => p && p.priv);
-    if (!privUnlocked()) privPhotos = inPub;
-    else if (!privPhotos.length) privPhotos = inPub;
+    privPhotos = arr.filter(p => p && p.priv);
     cats = Array.isArray(list2) ? list2 : [];
     applyFilter();
-  }
-
-  /* 私密清单：凭证在手才拉得到，锁定状态下拉不到也就不占内存 */
-  function privLoad() {
-    const tk = privTokGet();
-    if (!tk) { privPhotos = []; renderCatBar(); return Promise.resolve(false); }
-    return fetch('/api/priv/list?token=' + encodeURIComponent(tk), { cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (d && d.ok && Array.isArray(d.photos)) {
-          privPhotos = d.photos;
-          renderCatBar();
-          if (filter.type === 'priv') applyFilter();
-          return true;
-        }
-        privPhotos = [];
-        if (d && !d.ok && /过期|无效|先输入/.test(String(d.msg || ''))) privSet(false);
-        renderCatBar();
-        return false;
-      })
-      .catch(function () { privPhotos = []; renderCatBar(); return false; });
   }
 
   /* 分类筛选：全部 / 照片 / 视频 / 自定义分类 / 私密 */
@@ -803,10 +769,7 @@
         privTokSet(x.d.token);
         privClose();
         filter = { type: 'priv', cat: '' };
-        privPhotos = [];
-        renderCatBar();
-        /* 拉清单要一个来回，拉回来再铺图（privLoad 内部会重排）；失败就按空相册提示 */
-        privLoad().then(function (ok) { if (!ok) applyFilter(); });
+        applyFilter();
         var g = $('#gallery');
         if (g) g.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       } else {
@@ -821,8 +784,6 @@
 
   function privLockNow() {
     privSet(false);
-    /* 锁定就把私密清单从内存里清掉，别让它在后台一直留着 */
-    privPhotos = [];
     if (filter.type === 'priv') { filter = { type: 'all', cat: '' }; applyFilter(); }
     else { renderCatBar(); }
   }
@@ -1517,17 +1478,6 @@
       .catch(function () { });
   }
 
-  /* 网络慢时的兜底：1.2 秒还没拿到数据也先把遮罩撤掉，
-     静态文案和首屏动画已经在 HTML 里，先让用户看见内容，数据到了再填相册。
-     跨境到 Cloudflare 一次往返就要 200ms 以上，不能把「看见东西」钉死在数据上 */
-  setTimeout(function () {
-    const ldx = $('#loading');
-    if (ldx && !ldx.classList.contains('out')) {
-      ldx.classList.add('out');
-      setTimeout(function () { if (ldx.parentNode) ldx.remove(); }, 900);
-    }
-  }, 1200);
-
   readData()
     .then((d) => {
       if (!d) throw new Error('没有拿到内容');
@@ -1535,8 +1485,6 @@
       initEntry(d.site || {}, (d.site && d.site.music) || null);
       initBgm((d.site && d.site.music) || null);
       renderGallery(d.photos || [], d.cats || []);
-      /* 刷新页面后凭证还在的话，顺手把私密清单补回来 */
-      if (privUnlocked()) privLoad();
       liveKey = liveFP(d.photos || []);
       renderProjects(d.projects || []);
       renderNotes(d.notes || []);

@@ -1,5 +1,5 @@
 /* 云端：取消私密，把对象从 priv/ 复制回公开前缀 photos/，前台恢复公开直链 */
-import { json, authed, readSiteFull, writeSite, makeLog, pushLog } from '../../../_lib.js';
+import { json, authed, readSite, writeSite, makeLog, pushLog } from '../../../_lib.js';
 
 const enc = new TextEncoder();
 const hex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -44,7 +44,7 @@ export async function onRequestPost(context) {
   let b = {};
   try { b = await context.request.json(); } catch (e) { return json({ ok: false, msg: '请求格式不对' }, 400); }
   try {
-    const { sha, data } = await readSiteFull(env);
+    const { sha, data } = await readSite(env);
     const it = data.photos.find(function (x) { return x.id === b.id; });
     if (!it) return json({ ok: false, msg: '照片不存在' }, 404);
     const base = String(env.COS_HOST).replace(/\/+$/, '');

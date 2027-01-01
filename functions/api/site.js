@@ -5,11 +5,9 @@ import { json, readSite } from '../_lib.js';
 export async function onRequestGet(context) {
   try {
     const { data } = await readSite(context.env);
-    /* 双保险：万一 site.json 还是旧的（里面带着私密条目），也不往公开接口下发 */
-    const photos = (data.photos || []).filter(function (p) { return !(p && p.priv); });
     return json({
       site: data.site || {},
-      photos: photos,
+      photos: data.photos || [],
       notes: data.notes || [],
       projects: data.projects || [],
       cats: data.cats || []

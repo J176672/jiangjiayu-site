@@ -12,12 +12,10 @@ export async function onRequestGet(context) {
     });
     if (!r.ok) return json({ ok: false, msg: 'HTTP ' + r.status }, 404);
     const d = await r.json();
-    const all = Array.isArray(d.photos) ? d.photos : [];
     return json({
       ok: true,
       ts: Number(d.ts) || 0,
-      /* live.json 是公开对象：旧版本里可能还带着私密条目，这里一律剔掉 */
-      photos: all.filter(function (p) { return !(p && p.priv); }),
+      photos: Array.isArray(d.photos) ? d.photos : [],
       cats: Array.isArray(d.cats) ? d.cats : []
     }, 200, { 'Cache-Control': 'no-store' });
   } catch (e) {
