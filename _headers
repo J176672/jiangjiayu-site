@@ -17,3 +17,14 @@
 /api/*
   Cache-Control: no-store
   X-Frame-Options: DENY
+
+# 静态资源缓存一小时：手机端第二次打开就不用重新下 65KB 的 app.js 和 43KB 的 style.css
+# 改了 js/css 记得同步改 index.html / studio-7q.html 里的 ?v= 版本号
+/app.js
+  Cache-Control: public, max-age=3600
+/style.css
+  Cache-Control: public, max-age=3600
+/studio-7q.js
+  Cache-Control: public, max-age=3600
+/studio-7q.css
+  Cache-Control: public, max-age=3600

@@ -303,6 +303,15 @@
     return (kind === 'video' ? VID_BASE : IMG_BASE) + s;
   }
   function mediaURL(p) { return anyURL(p && p.f, p && p.type === 'video' ? 'video' : 'image'); }
+  /* 列表用的缩略图：COS 上的 jpg/png 走图片处理（720 宽 webp），体积约省七成；
+     视频、外链、已带查询串的签名地址一律原样返回，别去改人家的 URL */
+  function thumbURL(p) {
+    const u = anyURL(p && p.f, 'image');
+    if (!/^https?:\/\/[^\s]+\.(?:jpe?g|png|webp|bmp)$/i.test(u)) return u;
+    if (u.indexOf('cos.ap-guangzhou.myqcloud.com') < 0) return u;
+    if (u.indexOf('?') >= 0) return u;
+    return u + '?imageView2/2/w/720/format/webp/q/80';
+  }
   const toastEl = $('#toast');
   let toastTimer = 0;
   function toast(msg) {
@@ -376,7 +385,7 @@
     const pf = needSign ? ` data-pf="${esc(p.f)}"` : '';
     const media = isV
       ? `<video class="ph-vid"${needSign ? '' : ` src="${esc(mediaURL(p))}"`}${pf} preload="metadata" muted playsinline></video><span class="play" aria-hidden="true"><i></i></span>`
-      : `<img src="${needSign ? PRIV_BLANK : esc(mediaURL(p))}"${pf} width="${p.w || 1000}" height="${p.h || 1250}"
+      : `<img src="${needSign ? PRIV_BLANK : esc(thumbURL(p))}"${pf} width="${p.w || 1000}" height="${p.h || 1250}"
              alt="${esc(p.title || '')}" loading="${i < 5 ? 'eager' : 'lazy'}" decoding="async">`;
     return `
       <figure class="ph${isV ? ' is-vid' : ''}${needSign ? ' wait' : ''}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.title || (isV ? '短片' : '照片'))}">
