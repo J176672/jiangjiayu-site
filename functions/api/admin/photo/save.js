@@ -1,11 +1,11 @@
-import { json, authed, readSite, writeSite, makeLog, pushLog } from '../../../_lib.js';
+import { json, authed, readSiteFull, writeSite, makeLog, pushLog } from '../../../_lib.js';
 
 export async function onRequestPost(context) {
   if (!(await authed(context))) return json({ ok: false, msg: '请先登录' }, 401);
   let b = {};
   try { b = await context.request.json(); } catch (e) { return json({ ok: false, msg: '请求格式不对' }, 400); }
   try {
-    const { sha, data } = await readSite(context.env);
+    const { sha, data } = await readSiteFull(context.env);
     const FIELD_CN = { title: '标题', date: '日期', note: '一句话', cat: '分类' };
     const cut = function (s) { const v = String(s || '').trim(); return v ? (v.length > 24 ? v.slice(0, 24) + '…' : v) : '未命名'; };
 

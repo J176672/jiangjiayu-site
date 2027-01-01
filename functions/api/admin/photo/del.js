@@ -1,4 +1,4 @@
-import { json, authed, readSite, writeSite, delFile, makeLog, pushLog } from '../../../_lib.js';
+import { json, authed, readSiteFull, writeSite, delFile, makeLog, pushLog } from '../../../_lib.js';
 import { cosDeleteByURL } from '../cos.js';
 
 export async function onRequestPost(context) {
@@ -6,7 +6,7 @@ export async function onRequestPost(context) {
   let b = {};
   try { b = await context.request.json(); } catch (e) { return json({ ok: false, msg: '请求格式不对' }, 400); }
   try {
-    const { sha, data } = await readSite(context.env);
+    const { sha, data } = await readSiteFull(context.env);
     const i = data.photos.findIndex(function (x) { return x.id === b.id; });
     if (i < 0) return json({ ok: false, msg: '照片不存在' }, 404);
     const it = data.photos[i];

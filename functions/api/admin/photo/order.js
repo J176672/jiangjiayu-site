@@ -1,11 +1,11 @@
-import { json, authed, readSite, writeSite, makeLog, pushLog } from '../../../_lib.js';
+import { json, authed, readSiteFull, writeSite, makeLog, pushLog } from '../../../_lib.js';
 
 export async function onRequestPost(context) {
   if (!(await authed(context))) return json({ ok: false, msg: '请先登录' }, 401);
   let b = {};
   try { b = await context.request.json(); } catch (e) { return json({ ok: false, msg: '请求格式不对' }, 400); }
   try {
-    const { sha, data } = await readSite(context.env);
+    const { sha, data } = await readSiteFull(context.env);
     const ids = Array.isArray(b.ids) ? b.ids : [];
     data.photos.sort(function (x, y) {
       const ix = ids.indexOf(x.id), iy = ids.indexOf(y.id);

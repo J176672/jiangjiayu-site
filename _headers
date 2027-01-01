@@ -1,0 +1,19 @@
+# Cloudflare Pages 安全响应头（跟着站点一起发布，导出时由 tools\export-static.js 复制到 deploy\_headers）
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=(), usb=()
+  Cross-Origin-Resource-Policy: same-origin
+  Strict-Transport-Security: max-age=15552000; includeSubDomains
+
+# 后台页面不要被搜索引擎收录
+/studio-7q
+  X-Robots-Tag: noindex, nofollow
+/studio-7q.html
+  X-Robots-Tag: noindex, nofollow
+
+# 接口一律不进缓存、不套框
+/api/*
+  Cache-Control: no-store
+  X-Frame-Options: DENY

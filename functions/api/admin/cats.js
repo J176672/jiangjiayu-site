@@ -1,4 +1,4 @@
-import { json, authed, readSite, writeSite, normCats, makeLog, pushLog } from '../../_lib.js';
+import { json, authed, readSiteFull, writeSite, normCats, makeLog, pushLog } from '../../_lib.js';
 
 /* 相册分类：整份列表为准（后台增删改都调这里）。
    - 带 rename:{from,to} 时先把挂旧名的照片挪到新名，再清孤儿，改名不会把照片打回未分类
@@ -8,7 +8,7 @@ export async function onRequestPost(context) {
   let b = {};
   try { b = await context.request.json(); } catch (e) { return json({ ok: false, msg: '请求格式不对' }, 400); }
   try {
-    const { sha, data } = await readSite(context.env);
+    const { sha, data } = await readSiteFull(context.env);
 
     const rn = b.rename || {};
     let renamed = '';

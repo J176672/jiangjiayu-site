@@ -90,7 +90,24 @@ export async function delFile(env, p) {
 
 /* ---------- 登录态 ---------- */
 async function hmacKey(env) {
-  return crypto.subtle.importKey('raw', textBytes(env.SESSION_SECRET || 'dev-only-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  /* 会话密钥必须由环境变量给足长度。以前缺省会用写死的 'dev-only-secret'，
+     那样任何人拿着源码就能自己签一个 7 天有效的登录 cookie —— 现在直接拒签。
+     优先 SESSION_SECRET；没配就退到 COS_SECRET_KEY（同样是只在服务端的环境变量，
+     长度也够），避免「忘配一个变量就把自己锁在后台外面」。 */
+  const s = String((env && (env.SESSION_SECRET || env.COS_SECRET_KEY)) || '');
+  if (s.length < 16) {
+    throw new Error('服务器没配置 SESSION_SECRET（或太短），为安全起见拒绝签发/校验登录态');
+  }
+  return crypto.subtle.importKey('raw', textBytes(s), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+}
+
+/* 恒定时间比较：cookie 签名不再靠字符串 === 的短路比较 */
+function eqConst(a, b) {
+  const A = String(a || ''), B = String(b || '');
+  if (A.length !== B.length) return false;
+  let r = 0;
+  for (let i = 0; i < A.length; i++) r |= A.charCodeAt(i) ^ B.charCodeAt(i);
+  return r === 0;
 }
 
 function b64urlFromBuf(buf) {
@@ -112,7 +129,7 @@ export async function checkToken(env, token) {
   const exp = Number(parts[0]);
   if (!exp || exp < Date.now()) return false;
   const sig = await crypto.subtle.sign('HMAC', await hmacKey(env), textBytes(parts[0]));
-  return b64urlFromBuf(sig) === parts[1];
+  return eqConst(b64urlFromBuf(sig), parts[1]);
 }
 
 export function cookieGet(request, name) {
@@ -206,8 +223,11 @@ export function normCats(list) {
 
 /* 保存整份数据回 GitHub（一次提交，触发 Pages 重建） */
 export async function writeSite(env, sha, data, message) {
+  /* 私密条目绝不写进公开的 site.json（GitHub 仓库和 Pages 上的静态文件谁都能下载） */
+  const allP = Array.isArray(data.photos) ? data.photos : [];
   const body = JSON.stringify({
-    site: data.site || {}, photos: data.photos || [], notes: data.notes || [],
+    site: data.site || {}, photos: allP.filter(function (p) { return !(p && p.priv); }),
+    notes: data.notes || [],
     projects: data.projects || [], cats: data.cats || [],
     logs: Array.isArray(data.logs) ? data.logs.slice(0, LOG_MAX) : []
   });
@@ -217,18 +237,112 @@ export async function writeSite(env, sha, data, message) {
   return r;
 }
 
-/* 相册实时数据：写到 COS 公开区的 site/live.json，云函数 /api/live 读它 */
+/* 相册实时数据：公开区只放公开条目，私密条目单独写 COS 私有区 priv/list.json */
 export async function writeLive(env, data) {
   if (!cosReady(env)) return false;
+  const ct = 'application/json; charset=utf-8';
+  const all = Array.isArray(data.photos) ? data.photos : [];
   const body = JSON.stringify({
     ts: Date.now(),
-    photos: data.photos || [],
+    photos: all.filter(function (p) { return !(p && p.priv); }),
     cats: data.cats || []
   });
-  const ct = 'application/json; charset=utf-8';
   const u = await signURL(env, 'PUT', 'site/live.json', {}, { 'content-type': ct }, 600);
   const r = await fetch(u, { method: 'PUT', headers: { 'Content-Type': ct }, body: body });
+  /* 私密清单只有「这次确实读到了旧清单」才去覆盖：
+     readSiteFull 会把结果记在 data.__privOk 上，读失败时保持 COS 上的旧清单不动 */
+  if (data.__privOk !== false) {
+    try { await writePrivList(env, data); } catch (e) { }
+  }
   return r.ok;
+}
+
+/* ---------- 私密相册：清单只放 COS 私有区 ---------- */
+/* 私密条目的标题/备注曾经跟着 site.json、live.json 一起公开出去（静态文件谁都能下载），
+   现在统一挪到 priv/ 前缀下的私有对象，只有凭密码换到的凭证才能读到。 */
+export async function writePrivList(env, data) {
+  if (!cosReady(env)) return false;
+  const ct = 'application/json; charset=utf-8';
+  const all = Array.isArray(data.photos) ? data.photos : [];
+  const body = JSON.stringify({
+    ts: Date.now(),
+    photos: all.filter(function (p) { return !!(p && p.priv); }),
+    cats: data.cats || []
+  });
+  /* x-cos-acl 要一起进签名，COS 校验签名头与实际发送头必须一致 */
+  const hdrs = { 'content-type': ct, 'x-cos-acl': 'private' };
+  const u = await signURL(env, 'PUT', 'priv/list.json', {}, hdrs, 600);
+  const r = await fetch(u, { method: 'PUT', headers: hdrs, body: body });
+  return r.ok;
+}
+
+/** 读私密清单。读不到就当没有（不抛错，避免后台因此打不开），ok=false 表示没读到 */
+export async function readPrivList(env) {
+  const empty = { photos: [], cats: [], ok: false };
+  try {
+    if (!cosReady(env)) return empty;
+    const u = await signURL(env, 'GET', 'priv/list.json', {}, {}, 120);
+    const r = await fetch(u, { headers: { 'Cache-Control': 'no-cache' } });
+    if (!r.ok) return empty;
+    const d = await r.json();
+    return {
+      photos: Array.isArray(d.photos) ? d.photos : [],
+      cats: Array.isArray(d.cats) ? d.cats : [],
+      ok: true
+    };
+  } catch (e) {
+    return empty;
+  }
+}
+
+/** 后台用：公开 site.json + 私有清单合成一份完整数据
+    data.__privOk 表示私密清单这次有没有读到：没读到时保存不能去覆盖 COS 上的旧清单，
+    否则一次网络抖动就会把私密相册写空。 */
+export async function readSiteFull(env) {
+  const r = await readSite(env);
+  const priv = await readPrivList(env);
+  const data = r.data || {};
+  const pub = Array.isArray(data.photos) ? data.photos : [];
+  data.photos = pub.concat(priv.photos || []);
+  data.__privOk = priv.ok === true;
+  return { sha: r.sha, data: data };
+}
+
+/* ---------- 私密相册凭证（云侧） ---------- */
+/* 以前缺省用写死的 'jj-priv-2026'：拿到源码就能自己签凭证去读私密对象。
+   现在必须配 COS_SECRET_KEY（或单独的 PRIV_SECRET）且够长，否则一律拒绝。 */
+export function privSecret(env) {
+  const s = String((env && (env.PRIV_SECRET || env.COS_SECRET_KEY)) || '');
+  if (s.length < 16) {
+    const e = new Error('没配置私密相册密钥（COS_SECRET_KEY / PRIV_SECRET），拒绝签发与校验');
+    e.code = 'NO_PRIV_SECRET';
+    throw e;
+  }
+  return s;
+}
+
+export async function privHmacHex(env, msg) {
+  const key = await crypto.subtle.importKey('raw', textBytes(privSecret(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, textBytes(msg));
+  return Array.from(new Uint8Array(sig)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+
+/** 校验 exp.sig 形式的私密凭证：返回 { ok, exp, msg } */
+export async function checkPrivToken(env, token) {
+  const s = String(token || '');
+  const i = s.indexOf('.');
+  if (i < 0) return { ok: false, msg: '请先输入密码' };
+  const exp = Number(s.slice(0, i));
+  const sig = s.slice(i + 1);
+  if (!exp || exp * 1000 < Date.now()) return { ok: false, msg: '凭证过期，重新输入密码' };
+  let want;
+  try {
+    want = (await privHmacHex(env, 'priv-token-v1|' + exp)).slice(0, 40);
+  } catch (e) {
+    return { ok: false, msg: '服务器没配置私密相册密钥' };
+  }
+  if (!eqConst(sig, want)) return { ok: false, msg: '凭证无效' };
+  return { ok: true, exp: exp };
 }
 
 export function stamp() {
